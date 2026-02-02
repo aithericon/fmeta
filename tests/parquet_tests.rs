@@ -59,7 +59,7 @@ mod parquet_tests {
         {
             let mut col = rg_writer.next_column().unwrap().unwrap();
             col.typed::<DoubleType>()
-                .write_batch(&[3.14, 2.72], Some(&[1, 1, 0]), None)
+                .write_batch(&[3.15, 2.73], Some(&[1, 1, 0]), None)
                 .unwrap();
             col.close().unwrap();
         }

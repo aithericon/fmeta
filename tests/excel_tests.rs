@@ -44,17 +44,17 @@ mod excel_tests {
         // Data rows with proper types
         ws.write_number(1, 0, 1.0).unwrap();
         ws.write_string(1, 1, "Alice").unwrap();
-        ws.write_number(1, 2, 3.14).unwrap();
+        ws.write_number(1, 2, 3.15).unwrap();
         ws.write_boolean(1, 3, true).unwrap();
 
         ws.write_number(2, 0, 2.0).unwrap();
         ws.write_string(2, 1, "Bob").unwrap();
-        ws.write_number(2, 2, 2.72).unwrap();
+        ws.write_number(2, 2, 2.73).unwrap();
         ws.write_boolean(2, 3, false).unwrap();
 
         ws.write_number(3, 0, 3.0).unwrap();
         ws.write_string(3, 1, "Charlie").unwrap();
-        ws.write_number(3, 2, 1.41).unwrap();
+        ws.write_number(3, 2, 1.42).unwrap();
         ws.write_boolean(3, 3, true).unwrap();
 
         workbook.save(tmp.path()).unwrap();

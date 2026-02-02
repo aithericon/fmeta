@@ -23,7 +23,7 @@ mod image_tests {
             0, // filter
             0, // interlace
         ];
-        let ihdr_crc = crc32(&[b'I', b'H', b'D', b'R'], &ihdr_data);
+        let ihdr_crc = crc32(b"IHDR", &ihdr_data);
         data.extend_from_slice(&(ihdr_data.len() as u32).to_be_bytes()); // length
         data.extend_from_slice(b"IHDR");
         data.extend_from_slice(&ihdr_data);
@@ -59,7 +59,7 @@ mod image_tests {
 
         let width: u32 = 4;
         let height: u32 = 2;
-        let row_size = ((width * 3 + 3) / 4) * 4; // padded to 4 bytes
+        let row_size = (width * 3).div_ceil(4) * 4; // padded to 4 bytes
         let pixel_data_size = row_size * height;
         let file_size = 54 + pixel_data_size; // header + pixels
 
@@ -90,9 +90,7 @@ mod image_tests {
                 data.extend_from_slice(&[0, 128, 255]); // BGR
             }
             // Pad to 4-byte boundary
-            for _ in 0..(row_size - width * 3) {
-                data.push(0);
-            }
+            data.extend(std::iter::repeat_n(0u8, (row_size - width * 3) as usize));
         }
 
         std::fs::write(tmp.path(), &data).unwrap();

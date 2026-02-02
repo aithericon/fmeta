@@ -42,7 +42,7 @@ mod arrow_tests {
             vec![
                 Arc::new(Int64Array::from(vec![1, 2, 3])),
                 Arc::new(StringArray::from(vec!["Alice", "Bob", "Charlie"])),
-                Arc::new(Float64Array::from(vec![Some(3.14), Some(2.72), None])),
+                Arc::new(Float64Array::from(vec![Some(3.15), Some(2.73), None])),
                 Arc::new(BooleanArray::from(vec![true, false, true])),
             ],
             1,
