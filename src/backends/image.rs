@@ -97,6 +97,11 @@ impl MetadataExtractor for ImageExtractor {
             num_rows: None,
             num_columns: None,
             file_size_bytes: file_size,
+            file_name: None,
+            modified_at: None,
+            created_at: None,
+            readonly: false,
+            unix_mode: None,
             column_names: vec![],
             dimensions: vec![
                 Dimension {

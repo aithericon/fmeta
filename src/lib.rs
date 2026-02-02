@@ -183,7 +183,7 @@ fn walk_dir(
 /// for the detected format.
 pub fn extract_metadata(path: &std::path::Path) -> Result<FileMetadata, MetadataError> {
     let format = detect_format(path)?;
-    match format {
+    let mut meta = match format {
         #[cfg(feature = "csv")]
         FileFormat::Csv => CsvExtractor::new().extract(path),
         #[cfg(feature = "json")]
@@ -214,5 +214,7 @@ pub fn extract_metadata(path: &std::path::Path) -> Result<FileMetadata, Metadata
         #[cfg(feature = "arrow")]
         FileFormat::Arrow => ArrowExtractor::new().extract(path),
         other => Err(MetadataError::UnsupportedFormat(format!("{other:?}"))),
-    }
+    }?;
+    meta.populate_fs_metadata(path);
+    Ok(meta)
 }

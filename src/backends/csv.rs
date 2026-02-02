@@ -148,6 +148,11 @@ impl MetadataExtractor for CsvExtractor {
             num_rows: Some(row_count),
             num_columns: Some(num_columns),
             file_size_bytes: file_size,
+            file_name: None,
+            modified_at: None,
+            created_at: None,
+            readonly: false,
+            unix_mode: None,
             column_names,
             dimensions: vec![
                 Dimension {

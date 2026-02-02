@@ -113,6 +113,13 @@ pub struct FileMetadata {
     pub num_columns: Option<u64>,       // Column/field count
     pub file_size_bytes: Option<u64>,   // File size on disk
 
+    // Filesystem metadata
+    pub file_name: Option<String>,      // File name without directory path
+    pub modified_at: Option<DateTime<Utc>>,  // Last modification time
+    pub created_at: Option<DateTime<Utc>>,   // Creation time (platform-dependent)
+    pub readonly: bool,                 // Read-only flag
+    pub unix_mode: Option<u32>,         // Unix permission bits (Unix only)
+
     // Queryable shortcuts
     pub column_names: Vec<String>,      // Flat list for `? 'col_name'` queries
 
@@ -129,6 +136,8 @@ pub struct FileMetadata {
     pub extracted_at: DateTime<Utc>,
 }
 ```
+
+Filesystem fields (`file_name`, `modified_at`, `created_at`, `readonly`, `unix_mode`) are populated automatically by `extract_metadata()`. When using a backend's `MetadataExtractor::extract()` directly, call `meta.populate_fs_metadata(path)` on the result.
 
 ### `ColumnInfo`
 

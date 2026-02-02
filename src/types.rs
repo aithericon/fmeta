@@ -26,6 +26,23 @@ pub struct FileMetadata {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_size_bytes: Option<u64>,
 
+    // -- Filesystem metadata --
+    /// File name (without directory path).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+    /// Last modification time.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub modified_at: Option<DateTime<Utc>>,
+    /// Creation time (not available on all platforms/filesystems).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<DateTime<Utc>>,
+    /// Whether the file is read-only.
+    #[serde(default)]
+    pub readonly: bool,
+    /// Unix permission mode bits (e.g., 0o644). Only present on Unix systems.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unix_mode: Option<u32>,
+
     // -- Queryable shortcuts --
     /// Column names as a flat string list.
     /// Enables efficient JSONB queries: `metadata->'column_names' ? 'temperature'`
@@ -56,6 +73,35 @@ pub struct FileMetadata {
 
     /// When the metadata was extracted.
     pub extracted_at: DateTime<Utc>,
+}
+
+impl FileMetadata {
+    /// Populate filesystem metadata fields from the given path.
+    ///
+    /// Sets `file_name`, `file_size_bytes`, `modified_at`, `created_at`,
+    /// `readonly`, and (on Unix) `unix_mode` from `std::fs::metadata`.
+    ///
+    /// Called automatically by [`crate::extract_metadata`]. When using a
+    /// backend's [`crate::MetadataExtractor::extract`] directly, call this
+    /// on the result to fill in filesystem fields.
+    pub fn populate_fs_metadata(&mut self, path: &std::path::Path) {
+        self.file_name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|s| s.to_string());
+
+        if let Ok(fs_meta) = std::fs::metadata(path) {
+            self.file_size_bytes = Some(fs_meta.len());
+            self.modified_at = fs_meta.modified().ok().map(DateTime::<Utc>::from);
+            self.created_at = fs_meta.created().ok().map(DateTime::<Utc>::from);
+            self.readonly = fs_meta.permissions().readonly();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                self.unix_mode = Some(fs_meta.permissions().mode());
+            }
+        }
+    }
 }
 
 /// A named dimension with its size.
@@ -109,6 +155,11 @@ mod tests {
             num_rows: Some(1000),
             num_columns: Some(5),
             file_size_bytes: Some(48_000),
+            file_name: Some("data.csv".into()),
+            modified_at: None,
+            created_at: None,
+            readonly: false,
+            unix_mode: None,
             column_names: vec!["id".into(), "name".into(), "value".into()],
             dimensions: vec![
                 Dimension {
@@ -174,6 +225,11 @@ mod tests {
             num_rows: None,
             num_columns: None,
             file_size_bytes: None,
+            file_name: None,
+            modified_at: None,
+            created_at: None,
+            readonly: false,
+            unix_mode: None,
             column_names: vec![],
             dimensions: vec![],
             columns: vec![],
@@ -187,5 +243,59 @@ mod tests {
         assert!(!json.contains("column_names"));
         assert!(!json.contains("attributes"));
         assert!(!json.contains("format_specific"));
+        assert!(!json.contains("file_name"));
+        assert!(!json.contains("modified_at"));
+        assert!(!json.contains("unix_mode"));
+    }
+
+    #[test]
+    fn populate_fs_metadata_fills_fields() {
+        let tmp = tempfile::NamedTempFile::with_suffix(".csv").unwrap();
+        std::fs::write(tmp.path(), "a,b\n1,2\n").unwrap();
+
+        let mut meta = FileMetadata {
+            format: FileFormat::Csv,
+            num_rows: None,
+            num_columns: None,
+            file_size_bytes: None,
+            file_name: None,
+            modified_at: None,
+            created_at: None,
+            readonly: false,
+            unix_mode: None,
+            column_names: vec![],
+            dimensions: vec![],
+            columns: vec![],
+            attributes: HashMap::new(),
+            format_specific: None,
+            extracted_at: Utc::now(),
+        };
+
+        meta.populate_fs_metadata(tmp.path());
+
+        assert!(meta.file_name.is_some());
+        assert!(meta.file_name.unwrap().ends_with(".csv"));
+        assert!(meta.file_size_bytes.is_some());
+        assert!(meta.modified_at.is_some());
+        // created_at may not be available on all filesystems
+        assert!(!meta.readonly);
+
+        #[cfg(unix)]
+        assert!(meta.unix_mode.is_some());
+    }
+
+    #[test]
+    fn extract_metadata_populates_fs_fields() {
+        let tmp = tempfile::NamedTempFile::with_suffix(".csv").unwrap();
+        std::fs::write(tmp.path(), "a,b\n1,2\n").unwrap();
+
+        let meta = crate::extract_metadata(tmp.path()).unwrap();
+
+        assert!(meta.file_name.is_some());
+        assert!(meta.file_size_bytes.is_some());
+        assert!(meta.modified_at.is_some());
+
+        #[cfg(unix)]
+        assert!(meta.unix_mode.is_some());
     }
 }

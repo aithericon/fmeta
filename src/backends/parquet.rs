@@ -161,6 +161,11 @@ impl MetadataExtractor for ParquetExtractor {
             num_rows: Some(total_rows),
             num_columns: Some(num_columns),
             file_size_bytes: file_size,
+            file_name: None,
+            modified_at: None,
+            created_at: None,
+            readonly: false,
+            unix_mode: None,
             column_names,
             dimensions: vec![
                 Dimension {

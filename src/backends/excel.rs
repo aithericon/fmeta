@@ -196,6 +196,11 @@ impl MetadataExtractor for ExcelExtractor {
             num_rows: Some(first_num_rows),
             num_columns: Some(first_num_columns),
             file_size_bytes: file_size,
+            file_name: None,
+            modified_at: None,
+            created_at: None,
+            readonly: false,
+            unix_mode: None,
             column_names: first_sheet_column_names,
             dimensions: vec![
                 Dimension {
