@@ -21,3 +21,9 @@ pub mod video;
 
 #[cfg(feature = "zip")]
 pub mod zip;
+
+#[cfg(feature = "excel")]
+pub mod excel;
+
+#[cfg(feature = "arrow")]
+pub mod arrow;

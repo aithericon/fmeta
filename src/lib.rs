@@ -55,6 +55,128 @@ pub use backends::video::VideoExtractor;
 #[cfg(feature = "zip")]
 pub use backends::zip::ZipExtractor;
 
+#[cfg(feature = "excel")]
+pub use backends::excel::ExcelExtractor;
+
+#[cfg(feature = "arrow")]
+pub use backends::arrow::ArrowExtractor;
+
+#[cfg(feature = "tokio")]
+pub mod async_api;
+
+#[cfg(feature = "tokio")]
+pub use async_api::{extract_all_async, extract_metadata_async};
+
+// ============================================================================
+// Batch extraction
+// ============================================================================
+
+/// Result for a single file in a batch extraction.
+#[derive(Debug)]
+pub struct FileResult {
+    /// Path to the file.
+    pub path: std::path::PathBuf,
+    /// Extraction result.
+    pub result: Result<FileMetadata, MetadataError>,
+}
+
+/// Options for batch extraction with [`extract_all`].
+pub struct ExtractAllOptions {
+    /// Maximum directory depth to recurse. `None` = unlimited.
+    pub max_depth: Option<usize>,
+    /// Whether to skip hidden files and directories (names starting with '.').
+    pub skip_hidden: bool,
+}
+
+impl Default for ExtractAllOptions {
+    fn default() -> Self {
+        Self {
+            max_depth: None,
+            skip_hidden: true,
+        }
+    }
+}
+
+impl ExtractAllOptions {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_max_depth(mut self, depth: usize) -> Self {
+        self.max_depth = Some(depth);
+        self
+    }
+
+    pub fn include_hidden(mut self) -> Self {
+        self.skip_hidden = false;
+        self
+    }
+}
+
+/// Walk a directory recursively and extract metadata from all recognized files.
+///
+/// Returns a `Vec<FileResult>` with one entry per file attempted. Files whose
+/// format cannot be detected or whose backend is not enabled will have an
+/// `Err` in their result.
+///
+/// Hidden files/directories (starting with '.') are skipped by default.
+/// Results are sorted by path for deterministic output.
+pub fn extract_all(
+    dir: &std::path::Path,
+    options: &ExtractAllOptions,
+) -> Result<Vec<FileResult>, MetadataError> {
+    if !dir.exists() {
+        return Err(MetadataError::FileNotFound(dir.to_path_buf()));
+    }
+    if !dir.is_dir() {
+        return Err(MetadataError::Io {
+            path: dir.to_path_buf(),
+            source: std::io::Error::new(
+                std::io::ErrorKind::NotADirectory,
+                "path is not a directory",
+            ),
+        });
+    }
+
+    let mut results = Vec::new();
+    walk_dir(dir, 0, options, &mut results);
+    Ok(results)
+}
+
+fn walk_dir(
+    dir: &std::path::Path,
+    current_depth: usize,
+    options: &ExtractAllOptions,
+    results: &mut Vec<FileResult>,
+) {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(_) => return, // Skip unreadable directories
+    };
+
+    let mut entries: Vec<_> = entries.filter_map(|e| e.ok()).collect();
+    entries.sort_by_key(|e| e.file_name()); // Deterministic ordering
+
+    for entry in entries {
+        let path = entry.path();
+        let file_name = entry.file_name();
+        let name = file_name.to_string_lossy();
+
+        if options.skip_hidden && name.starts_with('.') {
+            continue;
+        }
+
+        if path.is_dir() {
+            if options.max_depth.is_none_or(|max| current_depth < max) {
+                walk_dir(&path, current_depth + 1, options, results);
+            }
+        } else if path.is_file() {
+            let result = extract_metadata(&path);
+            results.push(FileResult { path, result });
+        }
+    }
+}
+
 /// Convenience function: detect format from path and extract metadata.
 ///
 /// Returns `Err(MetadataError::UnsupportedFormat)` if no backend is available
@@ -87,6 +209,10 @@ pub fn extract_metadata(path: &std::path::Path) -> Result<FileMetadata, Metadata
         }
         #[cfg(feature = "zip")]
         FileFormat::Zip => ZipExtractor::new().extract(path),
+        #[cfg(feature = "excel")]
+        FileFormat::Xlsx | FileFormat::Xls | FileFormat::Ods => ExcelExtractor::new().extract(path),
+        #[cfg(feature = "arrow")]
+        FileFormat::Arrow => ArrowExtractor::new().extract(path),
         other => Err(MetadataError::UnsupportedFormat(format!("{other:?}"))),
     }
 }

@@ -38,6 +38,10 @@ pub fn detect_from_extension(path: &Path) -> Option<FileFormat> {
             "mkv" | "mka" => FileFormat::Mkv,
             "avi" => FileFormat::Avi,
             "webm" => FileFormat::WebM,
+            // Spreadsheet
+            "xlsx" | "xlsm" | "xlsb" => FileFormat::Xlsx,
+            "xls" => FileFormat::Xls,
+            "ods" => FileFormat::Ods,
             // Archive / compression
             "zip" | "jar" | "war" | "ear" | "epub" | "apk" => FileFormat::Zip,
             "tar" => FileFormat::Tar,
@@ -169,9 +173,35 @@ pub fn detect_format(path: &Path) -> Result<FileFormat, MetadataError> {
 
             // === Archives / compression ===
 
-            // ZIP: local file header "PK\x03\x04"
+            // OLE2 Compound Document: shared by XLS, DOC, PPT — disambiguate by extension
+            if bytes.len() >= 8 && bytes[..8] == [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1] {
+                return Ok(
+                    match path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| e.to_lowercase())
+                    {
+                        Some(ref ext) if ext == "xls" => FileFormat::Xls,
+                        _ => FileFormat::Unknown("ole2".into()),
+                    },
+                );
+            }
+
+            // ZIP: local file header "PK\x03\x04" — check extension for spreadsheet containers
             if bytes.len() >= 4 && bytes[..4] == [0x50, 0x4B, 0x03, 0x04] {
-                return Ok(FileFormat::Zip);
+                return Ok(
+                    match path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| e.to_lowercase())
+                    {
+                        Some(ref ext) if matches!(ext.as_str(), "xlsx" | "xlsm" | "xlsb") => {
+                            FileFormat::Xlsx
+                        }
+                        Some(ref ext) if ext == "ods" => FileFormat::Ods,
+                        _ => FileFormat::Zip,
+                    },
+                );
             }
             // ZIP: empty archive / spanned "PK\x05\x06" or "PK\x07\x08"
             if bytes.len() >= 4
@@ -248,6 +278,12 @@ mod tests {
             ("movie.mkv", FileFormat::Mkv),
             ("clip.avi", FileFormat::Avi),
             ("stream.webm", FileFormat::WebM),
+            // Spreadsheet
+            ("data.xlsx", FileFormat::Xlsx),
+            ("data.xlsm", FileFormat::Xlsx),
+            ("data.xlsb", FileFormat::Xlsx),
+            ("data.xls", FileFormat::Xls),
+            ("data.ods", FileFormat::Ods),
             // Archives
             ("data.zip", FileFormat::Zip),
             ("lib.jar", FileFormat::Zip),
@@ -395,5 +431,47 @@ mod tests {
         data[257..262].copy_from_slice(b"ustar");
         let tmp = write_temp(".dat", &data);
         assert_eq!(detect_format(tmp.path()).unwrap(), FileFormat::Tar);
+    }
+
+    #[test]
+    fn magic_ole2_xls() {
+        let data = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0x00, 0x00];
+        let tmp = write_temp(".xls", &data);
+        assert_eq!(detect_format(tmp.path()).unwrap(), FileFormat::Xls);
+    }
+
+    #[test]
+    fn magic_ole2_unknown() {
+        // OLE2 with non-xls extension → Unknown
+        let data = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0x00, 0x00];
+        let tmp = write_temp(".doc", &data);
+        assert_eq!(
+            detect_format(tmp.path()).unwrap(),
+            FileFormat::Unknown("ole2".into())
+        );
+    }
+
+    #[test]
+    fn magic_zip_xlsx_disambiguation() {
+        // ZIP magic with .xlsx extension → Xlsx, not Zip
+        let data = [0x50, 0x4B, 0x03, 0x04, 0x00, 0x00, 0x00, 0x00];
+        let tmp = write_temp(".xlsx", &data);
+        assert_eq!(detect_format(tmp.path()).unwrap(), FileFormat::Xlsx);
+    }
+
+    #[test]
+    fn magic_zip_ods_disambiguation() {
+        // ZIP magic with .ods extension → Ods, not Zip
+        let data = [0x50, 0x4B, 0x03, 0x04, 0x00, 0x00, 0x00, 0x00];
+        let tmp = write_temp(".ods", &data);
+        assert_eq!(detect_format(tmp.path()).unwrap(), FileFormat::Ods);
+    }
+
+    #[test]
+    fn magic_zip_still_detects_zip() {
+        // ZIP magic with .zip extension → still Zip
+        let data = [0x50, 0x4B, 0x03, 0x04, 0x00, 0x00, 0x00, 0x00];
+        let tmp = write_temp(".zip", &data);
+        assert_eq!(detect_format(tmp.path()).unwrap(), FileFormat::Zip);
     }
 }

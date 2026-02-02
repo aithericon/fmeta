@@ -15,6 +15,10 @@ pub enum FileFormat {
     Parquet,
     Json,
     Arrow,
+    // Spreadsheet
+    Xlsx,
+    Xls,
+    Ods,
     // Scientific
     Hdf5,
     NetCdf,
@@ -69,6 +73,8 @@ pub enum FormatMetadata {
     Hdf5(Hdf5Metadata),
     NetCdf(NetCdfMetadata),
     Fits(FitsMetadata),
+    // Spreadsheet
+    Spreadsheet(SpreadsheetMetadata),
     // Media
     Image(ImageMetadata),
     Audio(AudioMetadata),
@@ -136,6 +142,31 @@ pub struct RowGroupColumnInfo {
 pub struct ArrowMetadata {
     pub num_record_batches: usize,
     pub schema_fields: Vec<String>,
+}
+
+// ============================================================================
+// Spreadsheet formats
+// ============================================================================
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SpreadsheetMetadata {
+    /// Number of sheets in the workbook.
+    pub num_sheets: usize,
+    /// Per-sheet metadata.
+    pub sheets: Vec<SheetInfo>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SheetInfo {
+    /// Sheet name.
+    pub name: String,
+    /// Number of data rows (excluding header).
+    pub num_rows: u64,
+    /// Number of columns.
+    pub num_columns: u64,
+    /// Column headers from the first row.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub column_names: Vec<String>,
 }
 
 // ============================================================================
@@ -451,10 +482,38 @@ mod tests {
     }
 
     #[test]
+    fn spreadsheet_metadata_round_trip() {
+        let ss = FormatMetadata::Spreadsheet(SpreadsheetMetadata {
+            num_sheets: 2,
+            sheets: vec![
+                SheetInfo {
+                    name: "Sheet1".into(),
+                    num_rows: 100,
+                    num_columns: 5,
+                    column_names: vec!["id".into(), "name".into()],
+                },
+                SheetInfo {
+                    name: "Sheet2".into(),
+                    num_rows: 50,
+                    num_columns: 3,
+                    column_names: vec![],
+                },
+            ],
+        });
+
+        let json = serde_json::to_string(&ss).unwrap();
+        let back: FormatMetadata = serde_json::from_str(&json).unwrap();
+        assert_eq!(ss, back);
+    }
+
+    #[test]
     fn file_format_round_trip() {
         for fmt in [
             FileFormat::Csv,
             FileFormat::Parquet,
+            FileFormat::Xlsx,
+            FileFormat::Xls,
+            FileFormat::Ods,
             FileFormat::Hdf5,
             FileFormat::Jpeg,
             FileFormat::Mp3,

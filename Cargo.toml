@@ -32,11 +32,26 @@ symphonia = { version = "0.5", optional = true, default-features = false, featur
 # Backend: ZIP archives
 zip = { version = "2", optional = true, default-features = false, features = ["deflate"] }
 
+# Backend: Excel / spreadsheet
+calamine = { version = "0.26", optional = true }
+
+# Backend: Arrow IPC
+arrow-ipc = { version = "53", optional = true, default-features = false }
+arrow-schema = { version = "53", optional = true, default-features = false }
+
+# Async wrapper
+tokio = { version = "1", optional = true, features = ["rt"] }
+
 [dev-dependencies]
 serde_json = "1.0"
 tempfile = "3"
 parquet = { version = "53", default-features = false, features = ["default"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
+rust_xlsxwriter = "0.79"
+arrow-ipc = { version = "53", default-features = false }
+arrow-schema = { version = "53", default-features = false }
+arrow-array = { version = "53", default-features = false }
+tokio = { version = "1", features = ["rt", "macros"] }
 
 [features]
 default = []
@@ -47,4 +62,7 @@ image = ["dep:imagesize", "dep:kamadak-exif"]
 audio = ["dep:symphonia"]
 video = ["dep:symphonia"]
 zip = ["dep:zip"]
-all-backends = ["csv", "json", "parquet", "image", "audio", "video", "zip"]
+excel = ["dep:calamine"]
+arrow = ["dep:arrow-ipc", "dep:arrow-schema"]
+tokio = ["dep:tokio"]
+all-backends = ["csv", "json", "parquet", "image", "audio", "video", "zip", "excel", "arrow"]
