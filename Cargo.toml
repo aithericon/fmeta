@@ -40,6 +40,15 @@ calamine = { version = "0.26", optional = true }
 arrow-ipc = { version = "53", optional = true, default-features = false }
 arrow-schema = { version = "53", optional = true, default-features = false }
 
+# Backend: HDF5 + NetCDF (via libnetcdf/libhdf5)
+netcdf = { version = "0.12", optional = true, default-features = false }
+
+# Backend: Zarr V2/V3 (pure Rust)
+zarrs = { version = "0.22", optional = true, default-features = false, features = ["filesystem"] }
+
+# Backend: VTK mesh files (pure Rust)
+vtkio = { version = "0.6", optional = true, default-features = false, features = ["xml"] }
+
 # Checksums
 sha2 = { version = "0.10", optional = true }
 blake3 = { version = "1", optional = true }
@@ -66,6 +75,8 @@ arrow-ipc = { version = "53", default-features = false }
 arrow-schema = { version = "53", default-features = false }
 arrow-array = { version = "53", default-features = false }
 tokio = { version = "1", features = ["rt", "macros"] }
+zarrs = { version = "0.22", default-features = false, features = ["filesystem"] }
+vtkio = { version = "0.6", default-features = false, features = ["xml"] }
 
 [features]
 default = []
@@ -78,6 +89,9 @@ video = ["dep:symphonia"]
 zip = ["dep:zip"]
 excel = ["dep:calamine"]
 arrow = ["dep:arrow-ipc", "dep:arrow-schema"]
+netcdf = ["dep:netcdf"]
+zarr = ["dep:zarrs"]
+vtk = ["dep:vtkio"]
 tokio = ["dep:tokio"]
 checksum-sha256 = ["dep:sha2"]
 checksum-blake3 = ["dep:blake3"]
@@ -85,7 +99,7 @@ checksum = ["checksum-sha256"]
 rayon = ["dep:rayon"]
 classify = ["dep:regex"]
 cli = ["dep:clap", "all-backends", "checksum", "classify"]
-all-backends = ["csv", "json", "parquet", "image", "audio", "video", "zip", "excel", "arrow"]
+all-backends = ["csv", "json", "parquet", "image", "audio", "video", "zip", "excel", "arrow", "netcdf", "zarr", "vtk"]
 
 [[bin]]
 name = "fmeta"

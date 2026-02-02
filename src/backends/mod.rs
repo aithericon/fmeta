@@ -27,3 +27,12 @@ pub mod excel;
 
 #[cfg(feature = "arrow")]
 pub mod arrow;
+
+#[cfg(feature = "netcdf")]
+pub mod netcdf;
+
+#[cfg(feature = "zarr")]
+pub mod zarr;
+
+#[cfg(feature = "vtk")]
+pub mod vtk;

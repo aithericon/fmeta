@@ -23,6 +23,15 @@ pub enum FileFormat {
     Hdf5,
     NetCdf,
     Fits,
+    ZarrV2,
+    ZarrV3,
+    // Mesh / VTK
+    VtkLegacy,
+    Vtu,
+    Vtp,
+    Vts,
+    Vtr,
+    Vti,
     // Image
     Jpeg,
     Png,
@@ -68,6 +77,10 @@ impl FileFormat {
             Self::Hdf5 => "application/x-hdf5",
             Self::NetCdf => "application/x-netcdf",
             Self::Fits => "application/fits",
+            Self::ZarrV2 | Self::ZarrV3 => "application/x-zarr",
+            Self::VtkLegacy | Self::Vtu | Self::Vtp | Self::Vts | Self::Vtr | Self::Vti => {
+                "application/x-vtk"
+            }
             Self::Jpeg => "image/jpeg",
             Self::Png => "image/png",
             Self::Tiff => "image/tiff",
@@ -115,6 +128,8 @@ pub enum FormatMetadata {
     Hdf5(Hdf5Metadata),
     NetCdf(NetCdfMetadata),
     Fits(FitsMetadata),
+    Zarr(ZarrMetadata),
+    Vtk(VtkMetadata),
     // Spreadsheet
     Spreadsheet(SpreadsheetMetadata),
     // Media
@@ -282,6 +297,97 @@ pub struct FitsHeaderCard {
     pub value: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
+}
+
+// ============================================================================
+// Zarr formats
+// ============================================================================
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ZarrMetadata {
+    /// Zarr format version (2 or 3).
+    pub zarr_version: u8,
+    /// Number of arrays in the hierarchy.
+    pub num_arrays: usize,
+    /// Number of groups in the hierarchy.
+    pub num_groups: usize,
+    /// Hierarchical structure of the store.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hierarchy: Vec<ZarrNode>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ZarrNode {
+    /// Path within the store (e.g., "/", "/group1/array1").
+    pub path: String,
+    /// Whether this node is an array (false = group).
+    pub is_array: bool,
+    /// Array metadata (present only for arrays).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub array_meta: Option<ZarrArrayMeta>,
+    /// Node attributes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attributes: Vec<(String, AttributeValue)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ZarrArrayMeta {
+    /// Array shape (e.g., [100, 200]).
+    pub shape: Vec<u64>,
+    /// Data type string (e.g., "float32", "int64").
+    pub data_type: String,
+    /// Chunk shape (e.g., [10, 20]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chunk_shape: Vec<u64>,
+    /// Codec chain names (e.g., ["bytes", "gzip"]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub codecs: Vec<String>,
+    /// Fill value as string.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill_value: Option<String>,
+    /// Dimension names (e.g., ["time", "lat", "lon"]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dimension_names: Vec<String>,
+}
+
+// ============================================================================
+// VTK / Mesh formats
+// ============================================================================
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct VtkMetadata {
+    /// VTK file format version (e.g., "4.2").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// Title from file header.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Dataset type (e.g., "UnstructuredGrid", "PolyData").
+    pub dataset_type: String,
+    /// Number of points in the mesh.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub num_points: Option<u64>,
+    /// Number of cells in the mesh.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub num_cells: Option<u64>,
+    /// Point data arrays.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub point_data: Vec<VtkDataArray>,
+    /// Cell data arrays.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cell_data: Vec<VtkDataArray>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct VtkDataArray {
+    /// Array name.
+    pub name: String,
+    /// Number of components per tuple (1=scalar, 3=vector).
+    pub num_components: u32,
+    /// Number of tuples.
+    pub num_tuples: u64,
+    /// Data type (e.g., "float64", "int32").
+    pub data_type: String,
 }
 
 // ============================================================================
@@ -591,6 +697,14 @@ mod tests {
         assert_eq!(FileFormat::Hdf5.mime_type(), "application/x-hdf5");
         assert_eq!(FileFormat::NetCdf.mime_type(), "application/x-netcdf");
         assert_eq!(FileFormat::Fits.mime_type(), "application/fits");
+        assert_eq!(FileFormat::ZarrV2.mime_type(), "application/x-zarr");
+        assert_eq!(FileFormat::ZarrV3.mime_type(), "application/x-zarr");
+        assert_eq!(FileFormat::VtkLegacy.mime_type(), "application/x-vtk");
+        assert_eq!(FileFormat::Vtu.mime_type(), "application/x-vtk");
+        assert_eq!(FileFormat::Vtp.mime_type(), "application/x-vtk");
+        assert_eq!(FileFormat::Vts.mime_type(), "application/x-vtk");
+        assert_eq!(FileFormat::Vtr.mime_type(), "application/x-vtk");
+        assert_eq!(FileFormat::Vti.mime_type(), "application/x-vtk");
         assert_eq!(FileFormat::Jpeg.mime_type(), "image/jpeg");
         assert_eq!(FileFormat::Png.mime_type(), "image/png");
         assert_eq!(FileFormat::Tiff.mime_type(), "image/tiff");
@@ -624,6 +738,67 @@ mod tests {
     }
 
     #[test]
+    fn zarr_metadata_round_trip() {
+        let zarr = FormatMetadata::Zarr(ZarrMetadata {
+            zarr_version: 3,
+            num_arrays: 2,
+            num_groups: 1,
+            hierarchy: vec![
+                ZarrNode {
+                    path: "/".into(),
+                    is_array: false,
+                    array_meta: None,
+                    attributes: vec![("description".into(), AttributeValue::String("test".into()))],
+                },
+                ZarrNode {
+                    path: "/temperature".into(),
+                    is_array: true,
+                    array_meta: Some(ZarrArrayMeta {
+                        shape: vec![100, 200],
+                        data_type: "float32".into(),
+                        chunk_shape: vec![10, 20],
+                        codecs: vec!["bytes".into(), "gzip".into()],
+                        fill_value: Some("0".into()),
+                        dimension_names: vec!["lat".into(), "lon".into()],
+                    }),
+                    attributes: vec![],
+                },
+            ],
+        });
+
+        let json = serde_json::to_string(&zarr).unwrap();
+        let back: FormatMetadata = serde_json::from_str(&json).unwrap();
+        assert_eq!(zarr, back);
+    }
+
+    #[test]
+    fn vtk_metadata_round_trip() {
+        let vtk = FormatMetadata::Vtk(VtkMetadata {
+            version: Some("4.2".into()),
+            title: Some("test mesh".into()),
+            dataset_type: "UnstructuredGrid".into(),
+            num_points: Some(100),
+            num_cells: Some(50),
+            point_data: vec![VtkDataArray {
+                name: "pressure".into(),
+                num_components: 1,
+                num_tuples: 100,
+                data_type: "float64".into(),
+            }],
+            cell_data: vec![VtkDataArray {
+                name: "temperature".into(),
+                num_components: 1,
+                num_tuples: 50,
+                data_type: "float32".into(),
+            }],
+        });
+
+        let json = serde_json::to_string(&vtk).unwrap();
+        let back: FormatMetadata = serde_json::from_str(&json).unwrap();
+        assert_eq!(vtk, back);
+    }
+
+    #[test]
     fn file_format_round_trip() {
         for fmt in [
             FileFormat::Csv,
@@ -632,6 +807,11 @@ mod tests {
             FileFormat::Xls,
             FileFormat::Ods,
             FileFormat::Hdf5,
+            FileFormat::ZarrV2,
+            FileFormat::ZarrV3,
+            FileFormat::VtkLegacy,
+            FileFormat::Vtu,
+            FileFormat::Vtp,
             FileFormat::Jpeg,
             FileFormat::Mp3,
             FileFormat::Mp4,

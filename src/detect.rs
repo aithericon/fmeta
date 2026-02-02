@@ -20,6 +20,14 @@ pub fn detect_from_extension(path: &Path) -> Option<FileFormat> {
             "h5" | "hdf5" | "he5" => FileFormat::Hdf5,
             "nc" | "nc4" | "netcdf" => FileFormat::NetCdf,
             "fits" | "fit" | "fts" => FileFormat::Fits,
+            "zarr" => FileFormat::ZarrV3,
+            // Mesh / VTK
+            "vtk" => FileFormat::VtkLegacy,
+            "vtu" => FileFormat::Vtu,
+            "vtp" => FileFormat::Vtp,
+            "vts" => FileFormat::Vts,
+            "vtr" => FileFormat::Vtr,
+            "vti" => FileFormat::Vti,
             // Image
             "jpg" | "jpeg" | "jpe" => FileFormat::Jpeg,
             "png" => FileFormat::Png,
@@ -57,12 +65,38 @@ pub fn detect_from_extension(path: &Path) -> Option<FileFormat> {
         })
 }
 
+/// Check whether a directory is a Zarr store (V2 or V3).
+///
+/// Returns `true` if the path is a directory containing Zarr marker files
+/// (`zarr.json` for V3, `.zgroup` or `.zarray` for V2).
+pub fn is_zarr_directory(path: &Path) -> bool {
+    path.is_dir()
+        && (path.join("zarr.json").exists()
+            || path.join(".zgroup").exists()
+            || path.join(".zarray").exists())
+}
+
+fn detect_directory_format(path: &Path) -> Result<FileFormat, MetadataError> {
+    if path.join("zarr.json").exists() {
+        return Ok(FileFormat::ZarrV3);
+    }
+    if path.join(".zgroup").exists() || path.join(".zarray").exists() {
+        return Ok(FileFormat::ZarrV2);
+    }
+    detect_from_extension(path).ok_or_else(|| MetadataError::DetectionFailed(path.to_path_buf()))
+}
+
 /// Detect file format using magic bytes, falling back to extension.
 ///
 /// Reads the first 264 bytes of the file to identify binary formats
 /// (264 to cover tar's "ustar" magic at offset 257), then falls back
-/// to extension-based detection.
+/// to extension-based detection. Also detects Zarr directories.
 pub fn detect_format(path: &Path) -> Result<FileFormat, MetadataError> {
+    // Zarr stores are directories, not files
+    if path.is_dir() {
+        return detect_directory_format(path);
+    }
+
     // Try magic bytes for binary formats
     if let Ok(file) = std::fs::File::open(path) {
         use std::io::Read;
@@ -78,8 +112,20 @@ pub fn detect_format(path: &Path) -> Result<FileFormat, MetadataError> {
                 return Ok(FileFormat::Parquet);
             }
             // HDF5: starts with \x89HDF\r\n\x1a\n
+            // NetCDF4 also uses HDF5 storage — disambiguate by extension
             if bytes.len() >= 8 && bytes[..8] == [0x89, b'H', b'D', b'F', 0x0D, 0x0A, 0x1A, 0x0A] {
-                return Ok(FileFormat::Hdf5);
+                return Ok(
+                    match path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| e.to_lowercase())
+                    {
+                        Some(ref ext) if matches!(ext.as_str(), "nc" | "nc4" | "netcdf") => {
+                            FileFormat::NetCdf
+                        }
+                        _ => FileFormat::Hdf5,
+                    },
+                );
             }
             // NetCDF classic: starts with "CDF"
             if bytes.starts_with(b"CDF") {
@@ -171,6 +217,28 @@ pub fn detect_format(path: &Path) -> Result<FileFormat, MetadataError> {
                 return Ok(FileFormat::Mp3);
             }
 
+            // === VTK ===
+
+            // VTK Legacy: starts with "# vtk DataFile Version"
+            if bytes.starts_with(b"# vtk DataFile Version") {
+                return Ok(FileFormat::VtkLegacy);
+            }
+
+            // VTK XML: starts with <?xml or <VTKFile — parse type= attribute
+            if bytes.starts_with(b"<?xml") || bytes.starts_with(b"<VTKFile") {
+                let header = std::str::from_utf8(bytes).unwrap_or("");
+                if let Some(vtk_type) = extract_vtk_xml_type(header) {
+                    return Ok(match vtk_type {
+                        "UnstructuredGrid" => FileFormat::Vtu,
+                        "PolyData" => FileFormat::Vtp,
+                        "StructuredGrid" => FileFormat::Vts,
+                        "RectilinearGrid" => FileFormat::Vtr,
+                        "ImageData" => FileFormat::Vti,
+                        _ => FileFormat::VtkLegacy,
+                    });
+                }
+            }
+
             // === Archives / compression ===
 
             // OLE2 Compound Document: shared by XLS, DOC, PPT — disambiguate by extension
@@ -187,8 +255,14 @@ pub fn detect_format(path: &Path) -> Result<FileFormat, MetadataError> {
                 );
             }
 
-            // ZIP: local file header "PK\x03\x04" — check extension for spreadsheet containers
+            // ZIP: local file header "PK\x03\x04" — check extension for spreadsheet/zarr containers
             if bytes.len() >= 4 && bytes[..4] == [0x50, 0x4B, 0x03, 0x04] {
+                // Check for .zarr.zip (stem ends with ".zarr")
+                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                    if stem.ends_with(".zarr") {
+                        return Ok(FileFormat::ZarrV3);
+                    }
+                }
                 return Ok(
                     match path
                         .extension()
@@ -244,6 +318,16 @@ pub fn detect_format(path: &Path) -> Result<FileFormat, MetadataError> {
 
     // Fall back to extension
     detect_from_extension(path).ok_or_else(|| MetadataError::DetectionFailed(path.to_path_buf()))
+}
+
+/// Extract the `type` attribute from a `<VTKFile type="...">` header.
+fn extract_vtk_xml_type(header: &str) -> Option<&str> {
+    let vtk_start = header.find("<VTKFile")?;
+    let rest = &header[vtk_start..];
+    let type_start = rest.find("type=\"")? + 6;
+    let rest = &rest[type_start..];
+    let type_end = rest.find('"')?;
+    Some(&rest[..type_end])
 }
 
 /// Detect file format from raw bytes (magic bytes only, no extension fallback).
@@ -313,6 +397,24 @@ pub fn detect_format_from_bytes(bytes: &[u8]) -> Option<FileFormat> {
     {
         return Some(FileFormat::Mp3);
     }
+    // VTK Legacy
+    if bytes.starts_with(b"# vtk DataFile Version") {
+        return Some(FileFormat::VtkLegacy);
+    }
+    // VTK XML
+    if bytes.starts_with(b"<?xml") || bytes.starts_with(b"<VTKFile") {
+        let header = std::str::from_utf8(bytes).unwrap_or("");
+        if let Some(vtk_type) = extract_vtk_xml_type(header) {
+            return Some(match vtk_type {
+                "UnstructuredGrid" => FileFormat::Vtu,
+                "PolyData" => FileFormat::Vtp,
+                "StructuredGrid" => FileFormat::Vts,
+                "RectilinearGrid" => FileFormat::Vtr,
+                "ImageData" => FileFormat::Vti,
+                _ => FileFormat::VtkLegacy,
+            });
+        }
+    }
     if bytes.len() >= 4 && bytes[..4] == [0x50, 0x4B, 0x03, 0x04] {
         return Some(FileFormat::Zip);
     }
@@ -372,6 +474,15 @@ mod tests {
             ("movie.mkv", FileFormat::Mkv),
             ("clip.avi", FileFormat::Avi),
             ("stream.webm", FileFormat::WebM),
+            // Zarr (extension only — actual detection uses directory markers)
+            ("data.zarr", FileFormat::ZarrV3),
+            // VTK
+            ("mesh.vtk", FileFormat::VtkLegacy),
+            ("mesh.vtu", FileFormat::Vtu),
+            ("mesh.vtp", FileFormat::Vtp),
+            ("mesh.vts", FileFormat::Vts),
+            ("mesh.vtr", FileFormat::Vtr),
+            ("mesh.vti", FileFormat::Vti),
             // Spreadsheet
             ("data.xlsx", FileFormat::Xlsx),
             ("data.xlsm", FileFormat::Xlsx),
@@ -567,5 +678,76 @@ mod tests {
         let data = [0x50, 0x4B, 0x03, 0x04, 0x00, 0x00, 0x00, 0x00];
         let tmp = write_temp(".zip", &data);
         assert_eq!(detect_format(tmp.path()).unwrap(), FileFormat::Zip);
+    }
+
+    #[test]
+    fn magic_vtk_legacy() {
+        let data = b"# vtk DataFile Version 4.2\nASCII\nDATASET UNSTRUCTURED_GRID\n";
+        let tmp = write_temp(".dat", data);
+        assert_eq!(detect_format(tmp.path()).unwrap(), FileFormat::VtkLegacy);
+    }
+
+    #[test]
+    fn magic_vtk_xml_vtu() {
+        let data = br#"<?xml version="1.0"?>
+<VTKFile type="UnstructuredGrid" version="0.1">"#;
+        let tmp = write_temp(".dat", data);
+        assert_eq!(detect_format(tmp.path()).unwrap(), FileFormat::Vtu);
+    }
+
+    #[test]
+    fn magic_vtk_xml_vtp() {
+        let data = br#"<VTKFile type="PolyData" version="0.1">"#;
+        let tmp = write_temp(".dat", data);
+        assert_eq!(detect_format(tmp.path()).unwrap(), FileFormat::Vtp);
+    }
+
+    #[test]
+    fn magic_vtk_bytes_detection() {
+        let data = b"# vtk DataFile Version 3.0\nBINARY\n";
+        assert_eq!(detect_format_from_bytes(data), Some(FileFormat::VtkLegacy));
+
+        let xml = br#"<VTKFile type="ImageData" version="0.1">"#;
+        assert_eq!(detect_format_from_bytes(xml), Some(FileFormat::Vti));
+    }
+
+    #[test]
+    fn zarr_v3_directory_detection() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("zarr.json"), r#"{"zarr_format":3}"#).unwrap();
+        assert_eq!(detect_format(dir.path()).unwrap(), FileFormat::ZarrV3);
+        assert!(is_zarr_directory(dir.path()));
+    }
+
+    #[test]
+    fn zarr_v2_directory_detection() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(".zgroup"), r#"{"zarr_format":2}"#).unwrap();
+        assert_eq!(detect_format(dir.path()).unwrap(), FileFormat::ZarrV2);
+        assert!(is_zarr_directory(dir.path()));
+    }
+
+    #[test]
+    fn zarr_v2_zarray_directory_detection() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(".zarray"), "{}").unwrap();
+        assert_eq!(detect_format(dir.path()).unwrap(), FileFormat::ZarrV2);
+        assert!(is_zarr_directory(dir.path()));
+    }
+
+    #[test]
+    fn non_zarr_directory_not_detected() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!is_zarr_directory(dir.path()));
+    }
+
+    #[test]
+    fn zarr_zip_disambiguation() {
+        // ZIP magic with stem ending in .zarr → ZarrV3
+        let data = [0x50, 0x4B, 0x03, 0x04, 0x00, 0x00, 0x00, 0x00];
+        let dir = tempfile::tempdir().unwrap();
+        let zarr_zip = dir.path().join("data.zarr.zip");
+        std::fs::write(&zarr_zip, data).unwrap();
+        assert_eq!(detect_format(&zarr_zip).unwrap(), FileFormat::ZarrV3);
     }
 }

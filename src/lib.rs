@@ -77,6 +77,15 @@ pub use backends::excel::ExcelExtractor;
 #[cfg(feature = "arrow")]
 pub use backends::arrow::ArrowExtractor;
 
+#[cfg(feature = "netcdf")]
+pub use backends::netcdf::{Hdf5Extractor, NetCdfExtractor};
+
+#[cfg(feature = "zarr")]
+pub use backends::zarr::ZarrExtractor;
+
+#[cfg(feature = "vtk")]
+pub use backends::vtk::VtkExtractor;
+
 #[cfg(feature = "tokio")]
 pub mod async_api;
 
@@ -194,7 +203,16 @@ fn walk_dir(
         }
 
         if path.is_dir() {
-            if options.max_depth.is_none_or(|max| current_depth < max) {
+            // Zarr stores are directories — extract as a single unit, don't recurse
+            if detect::is_zarr_directory(&path) {
+                let result = extract_metadata(&path).map(|mut meta| {
+                    if let Some(algo) = &options.checksum {
+                        meta.checksum = checksum::compute_checksum(&path, algo.clone()).ok();
+                    }
+                    meta
+                });
+                results.push(FileResult { path, result });
+            } else if options.max_depth.is_none_or(|max| current_depth < max) {
                 walk_dir(&path, current_depth + 1, options, results);
             }
         } else if path.is_file() {
@@ -258,7 +276,10 @@ fn collect_paths_recursive(
         }
 
         if path.is_dir() {
-            if options.max_depth.is_none_or(|max| current_depth < max) {
+            // Zarr stores are directories — include as a single path
+            if detect::is_zarr_directory(&path) {
+                paths.push(path);
+            } else if options.max_depth.is_none_or(|max| current_depth < max) {
                 collect_paths_recursive(&path, current_depth + 1, options, paths);
             }
         } else if path.is_file() {
@@ -336,6 +357,19 @@ pub fn extract_metadata(path: &std::path::Path) -> Result<FileMetadata, Metadata
         FileFormat::Xlsx | FileFormat::Xls | FileFormat::Ods => ExcelExtractor::new().extract(path),
         #[cfg(feature = "arrow")]
         FileFormat::Arrow => ArrowExtractor::new().extract(path),
+        #[cfg(feature = "netcdf")]
+        FileFormat::Hdf5 => Hdf5Extractor::new().extract(path),
+        #[cfg(feature = "netcdf")]
+        FileFormat::NetCdf => NetCdfExtractor::new().extract(path),
+        #[cfg(feature = "zarr")]
+        FileFormat::ZarrV2 | FileFormat::ZarrV3 => ZarrExtractor::new().extract(path),
+        #[cfg(feature = "vtk")]
+        FileFormat::VtkLegacy
+        | FileFormat::Vtu
+        | FileFormat::Vtp
+        | FileFormat::Vts
+        | FileFormat::Vtr
+        | FileFormat::Vti => VtkExtractor::new().extract(path),
         other => Err(MetadataError::UnsupportedFormat(format!("{other:?}"))),
     }?;
     meta.mime_type = Some(meta.format.mime_type().to_string());
