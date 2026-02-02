@@ -144,6 +144,7 @@ mod tests {
             attributes: Default::default(),
             format_specific: None,
             preview: None,
+            encrypted: None,
             checksum: None,
             extracted_at: chrono::Utc::now(),
         }
@@ -155,6 +156,8 @@ mod tests {
             data_type: dt,
             nullable,
             metadata: Default::default(),
+            statistics: None,
+            classifications: vec![],
         }
     }
 

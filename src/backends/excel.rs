@@ -63,17 +63,92 @@ fn widen(a: &DataType, b: &DataType) -> DataType {
     }
 }
 
+/// Check if an Excel file is encrypted by examining magic bytes and ZIP entries.
+///
+/// Detects:
+/// - OLE2 Compound Document (magic `D0 CF 11 E0 A1 B1 1A E1`) — used by encrypted OOXML
+/// - ZIP archive containing `EncryptedPackage` entry
+fn detect_encryption(path: &Path) -> bool {
+    use std::io::Read;
+
+    let mut file = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(_) => return false,
+    };
+
+    let mut magic = [0u8; 8];
+    if file.read_exact(&mut magic).is_err() {
+        return false;
+    }
+
+    // OLE2 Compound Document magic — encrypted OOXML files use this container
+    const OLE2_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+    if magic == OLE2_MAGIC {
+        return true;
+    }
+
+    // ZIP magic — check for EncryptedPackage entry
+    if magic[0..4] == [0x50, 0x4B, 0x03, 0x04] {
+        drop(file);
+        if let Ok(f) = std::fs::File::open(path) {
+            if let Ok(mut archive) = zip::ZipArchive::new(std::io::BufReader::new(f)) {
+                for i in 0..archive.len() {
+                    if let Ok(entry) = archive.by_index(i) {
+                        if entry.name() == "EncryptedPackage" {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    false
+}
+
 impl MetadataExtractor for ExcelExtractor {
     fn extract(&self, path: &Path) -> Result<FileMetadata, MetadataError> {
         if !path.exists() {
             return Err(MetadataError::FileNotFound(path.to_path_buf()));
         }
 
-        let mut workbook = open_workbook_auto(path).map_err(|e| MetadataError::ParseError {
-            format: "excel".into(),
-            path: path.to_path_buf(),
-            message: e.to_string(),
-        })?;
+        let mut workbook = match open_workbook_auto(path) {
+            Ok(wb) => wb,
+            Err(e) => {
+                // If parsing fails, check whether the file is encrypted
+                if detect_encryption(path) {
+                    let format = detect_from_extension(path)
+                        .unwrap_or(FileFormat::Unknown("spreadsheet".into()));
+                    let file_size = std::fs::metadata(path).ok().map(|m| m.len());
+                    return Ok(FileMetadata {
+                        format,
+                        mime_type: None,
+                        num_rows: None,
+                        num_columns: None,
+                        file_size_bytes: file_size,
+                        file_name: None,
+                        modified_at: None,
+                        created_at: None,
+                        readonly: false,
+                        unix_mode: None,
+                        column_names: vec![],
+                        dimensions: vec![],
+                        columns: vec![],
+                        attributes: HashMap::new(),
+                        format_specific: None,
+                        preview: None,
+                        encrypted: Some(true),
+                        checksum: None,
+                        extracted_at: chrono::Utc::now(),
+                    });
+                }
+                return Err(MetadataError::ParseError {
+                    format: "excel".into(),
+                    path: path.to_path_buf(),
+                    message: e.to_string(),
+                });
+            }
+        };
 
         let sheet_names = workbook.sheet_names().to_vec();
         let num_sheets = sheet_names.len();
@@ -166,6 +241,8 @@ impl MetadataExtractor for ExcelExtractor {
                             data_type: col_types[i].clone().unwrap_or(DataType::String),
                             nullable: col_nullable[i],
                             metadata: HashMap::new(),
+                            statistics: None,
+                            classifications: vec![],
                         }
                     })
                     .collect();
@@ -220,6 +297,7 @@ impl MetadataExtractor for ExcelExtractor {
                 sheets,
             })),
             preview: None,
+            encrypted: Some(false),
             checksum: None,
             extracted_at: chrono::Utc::now(),
         })

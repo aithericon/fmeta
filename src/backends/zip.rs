@@ -181,6 +181,7 @@ impl MetadataExtractor for ZipExtractor {
                 entries,
             })),
             preview: None,
+            encrypted: Some(any_encrypted),
             checksum: None,
             extracted_at: chrono::Utc::now(),
         })

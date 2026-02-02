@@ -4,9 +4,11 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::checksum::ChecksumInfo;
+use crate::classify::ClassificationTag;
 use crate::data_type::DataType;
 use crate::format::{FileFormat, FormatMetadata};
 use crate::preview::ContentPreview;
+use crate::statistics::ColumnStatistics;
 
 /// Top-level metadata extracted from a file.
 ///
@@ -80,6 +82,14 @@ pub struct FileMetadata {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preview: Option<ContentPreview>,
 
+    /// Whether the file is encrypted.
+    ///
+    /// - `None` — N/A or not checked (CSV, JSON, images, etc.)
+    /// - `Some(false)` — checked, not encrypted (ZIP without encrypted entries, normal Excel)
+    /// - `Some(true)` — encrypted (OLE2 encrypted Excel, ZIP with encrypted entries)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub encrypted: Option<bool>,
+
     /// File checksum (not auto-populated; set via [`crate::checksum::compute_checksum`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checksum: Option<ChecksumInfo>,
@@ -138,6 +148,12 @@ pub struct ColumnInfo {
     /// Per-column metadata (as JSONB object for efficient key access).
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub metadata: HashMap<String, AttributeValue>,
+    /// Column-level statistics (computed on demand via [`crate::statistics::compute_statistics`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub statistics: Option<ColumnStatistics>,
+    /// Content classification tags (PII detection, computed on demand).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub classifications: Vec<ClassificationTag>,
 }
 
 /// Typed metadata value.
@@ -190,6 +206,8 @@ mod tests {
                 data_type: DataType::Int64,
                 nullable: false,
                 metadata: HashMap::new(),
+                statistics: None,
+                classifications: vec![],
             }],
             attributes: HashMap::from([
                 ("source".into(), AttributeValue::String("sensor_a".into())),
@@ -197,6 +215,7 @@ mod tests {
             ]),
             format_specific: None,
             preview: None,
+            encrypted: None,
             checksum: None,
             extracted_at: Utc::now(),
         };
@@ -253,6 +272,7 @@ mod tests {
             attributes: HashMap::new(),
             format_specific: None,
             preview: None,
+            encrypted: None,
             checksum: None,
             extracted_at: Utc::now(),
         };
@@ -289,6 +309,7 @@ mod tests {
             attributes: HashMap::new(),
             format_specific: None,
             preview: None,
+            encrypted: None,
             checksum: None,
             extracted_at: Utc::now(),
         };

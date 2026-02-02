@@ -82,11 +82,8 @@ mod parallel_tests {
         std::fs::create_dir(dir.path().join("sub/deep")).unwrap();
         std::fs::write(dir.path().join("sub/deep/deep.csv"), "c\n3").unwrap();
 
-        let results = extract_all_parallel(
-            dir.path(),
-            &ExtractAllOptions::new().with_max_depth(1),
-        )
-        .unwrap();
+        let results =
+            extract_all_parallel(dir.path(), &ExtractAllOptions::new().with_max_depth(1)).unwrap();
 
         let paths: Vec<_> = results.iter().map(|r| r.path.clone()).collect();
         assert!(paths.iter().any(|p| p.ends_with("top.csv")));
@@ -124,9 +121,7 @@ mod parallel_tests {
 
 #[cfg(all(feature = "rayon", feature = "checksum-sha256"))]
 mod parallel_checksum_tests {
-    use aithericon_file_metadata::{
-        extract_all_parallel, ChecksumAlgorithm, ExtractAllOptions,
-    };
+    use aithericon_file_metadata::{extract_all_parallel, ChecksumAlgorithm, ExtractAllOptions};
 
     #[test]
     fn parallel_with_checksum() {

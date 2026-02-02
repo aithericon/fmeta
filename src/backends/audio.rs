@@ -110,6 +110,7 @@ impl MetadataExtractor for AudioExtractor {
                 codec: codec_str,
             })),
             preview: None,
+            encrypted: None,
             checksum: None,
             extracted_at: chrono::Utc::now(),
         })

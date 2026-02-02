@@ -101,6 +101,8 @@ impl MetadataExtractor for ArrowExtractor {
                 data_type: map_arrow_type(field.data_type()),
                 nullable: field.is_nullable(),
                 metadata: Default::default(),
+                statistics: None,
+                classifications: vec![],
             })
             .collect();
 
@@ -150,6 +152,7 @@ impl MetadataExtractor for ArrowExtractor {
                 schema_fields,
             })),
             preview: None,
+            encrypted: None,
             checksum: None,
             extracted_at: chrono::Utc::now(),
         })

@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use clap::Parser;
 
 use aithericon_file_metadata::{
-    extract_all, extract_metadata, extract_metadata_with_preview, ChecksumAlgorithm,
-    ExtractAllOptions, PreviewOptions,
+    extract_all, extract_metadata, extract_metadata_with_preview, find_duplicates,
+    ChecksumAlgorithm, ExtractAllOptions, PreviewOptions,
 };
 
 /// File metadata extraction CLI.
@@ -42,6 +42,18 @@ struct Cli {
     /// Include first N rows as content preview.
     #[arg(long)]
     preview: Option<usize>,
+
+    /// Find duplicate files by checksum (requires --checksum and --recursive).
+    #[arg(long)]
+    find_duplicates: bool,
+
+    /// Compute column-level statistics for tabular formats.
+    #[arg(long)]
+    statistics: bool,
+
+    /// Classify columns for PII/content patterns (email, phone, etc.).
+    #[arg(long)]
+    classify: bool,
 }
 
 fn parse_checksum_algo(s: &str) -> Result<ChecksumAlgorithm, String> {
@@ -89,25 +101,41 @@ fn main() {
 
             match extract_all(path, &options) {
                 Ok(results) => {
-                    for result in results {
-                        match result.result {
-                            Ok(mut meta) => {
-                                if let Some(max_rows) = cli.preview {
-                                    let preview_opts =
-                                        PreviewOptions::new().with_max_rows(max_rows);
-                                    meta.preview =
-                                        aithericon_file_metadata::preview::extract_preview(
-                                            &result.path,
-                                            &meta.format,
-                                            &preview_opts,
-                                            meta.num_rows,
-                                        );
-                                }
-                                output_meta(&meta, &cli);
-                            }
+                    if cli.find_duplicates {
+                        let dups = find_duplicates(&results);
+                        let json = if cli.pretty {
+                            serde_json::to_string_pretty(&dups)
+                        } else {
+                            serde_json::to_string(&dups)
+                        };
+                        match json {
+                            Ok(s) => println!("{s}"),
                             Err(e) => {
-                                eprintln!("error: {}: {e}", result.path.display());
+                                eprintln!("error: failed to serialize duplicates: {e}");
                                 exit_code = 1;
+                            }
+                        }
+                    } else {
+                        for result in results {
+                            match result.result {
+                                Ok(mut meta) => {
+                                    if let Some(max_rows) = cli.preview {
+                                        let preview_opts =
+                                            PreviewOptions::new().with_max_rows(max_rows);
+                                        meta.preview =
+                                            aithericon_file_metadata::preview::extract_preview(
+                                                &result.path,
+                                                &meta.format,
+                                                &preview_opts,
+                                                meta.num_rows,
+                                            );
+                                    }
+                                    output_meta(&meta, &cli);
+                                }
+                                Err(e) => {
+                                    eprintln!("error: {}: {e}", result.path.display());
+                                    exit_code = 1;
+                                }
                             }
                         }
                     }
@@ -130,6 +158,22 @@ fn main() {
                     if let Some(algo) = &cli.checksum {
                         meta.checksum =
                             aithericon_file_metadata::compute_checksum(path, algo.clone()).ok();
+                    }
+                    if cli.statistics {
+                        let stats_opts = aithericon_file_metadata::StatisticsOptions::new();
+                        let _ = aithericon_file_metadata::compute_statistics(
+                            path,
+                            &mut meta,
+                            &stats_opts,
+                        );
+                    }
+                    if cli.classify {
+                        let classify_opts = aithericon_file_metadata::ClassificationOptions::new();
+                        let _ = aithericon_file_metadata::classify_columns(
+                            path,
+                            &mut meta,
+                            &classify_opts,
+                        );
                     }
                     output_meta(&meta, &cli);
                 }

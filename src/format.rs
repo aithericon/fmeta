@@ -178,6 +178,25 @@ pub struct RowGroupColumnInfo {
     pub compression: String,
     pub compressed_size: u64,
     pub uncompressed_size: u64,
+    /// Per-column-chunk statistics from the Parquet footer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub statistics: Option<ColumnChunkStatistics>,
+}
+
+/// Statistics for a single column chunk in a Parquet row group.
+///
+/// Min/max are string-encoded because Parquet statistics are type-specific.
+/// The column's `DataType` in [`crate::ColumnInfo`] indicates how to interpret them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ColumnChunkStatistics {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub null_count: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distinct_count: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

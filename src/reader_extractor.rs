@@ -197,6 +197,8 @@ fn extract_csv_from_reader<R: Read>(
                 data_type: infer_csv_type(&refs),
                 nullable: has_empty,
                 metadata: Default::default(),
+                statistics: None,
+                classifications: vec![],
             }
         })
         .collect();
@@ -233,6 +235,7 @@ fn extract_csv_from_reader<R: Read>(
             comment_lines: 0,
         })),
         preview: None,
+        encrypted: None,
         checksum: None,
         extracted_at: chrono::Utc::now(),
     })
@@ -316,6 +319,7 @@ fn extract_json_from_reader<R: Read>(mut reader: R) -> Result<FileMetadata, Meta
         attributes: Default::default(),
         format_specific: None,
         preview: None,
+        encrypted: None,
         checksum: None,
         extracted_at: chrono::Utc::now(),
     })
@@ -342,6 +346,8 @@ fn extract_arrow_from_reader<R: Read + Seek>(reader: R) -> Result<FileMetadata, 
             data_type: crate::backends::arrow::map_arrow_type_public(field.data_type()),
             nullable: field.is_nullable(),
             metadata: Default::default(),
+            statistics: None,
+            classifications: vec![],
         })
         .collect();
 
@@ -390,6 +396,7 @@ fn extract_arrow_from_reader<R: Read + Seek>(reader: R) -> Result<FileMetadata, 
             },
         )),
         preview: None,
+        encrypted: None,
         checksum: None,
         extracted_at: chrono::Utc::now(),
     })
@@ -492,6 +499,7 @@ fn extract_zip_from_reader<R: Read + Seek>(reader: R) -> Result<FileMetadata, Me
             entries,
         })),
         preview: None,
+        encrypted: None,
         checksum: None,
         extracted_at: chrono::Utc::now(),
     })
@@ -531,6 +539,8 @@ fn extract_parquet_from_reader<R: Read + Seek>(
             data_type: crate::data_type::DataType::Unknown(format!("{:?}", field)),
             nullable: field.is_optional(),
             metadata: Default::default(),
+            statistics: None,
+            classifications: vec![],
         })
         .collect();
 
@@ -564,6 +574,7 @@ fn extract_parquet_from_reader<R: Read + Seek>(
         attributes: Default::default(),
         format_specific: None,
         preview: None,
+        encrypted: None,
         checksum: None,
         extracted_at: chrono::Utc::now(),
     })

@@ -10,7 +10,7 @@ mod sha256_tests {
         let info = compute_checksum(tmp.path(), ChecksumAlgorithm::Sha256).unwrap();
         assert_eq!(info.algorithm, ChecksumAlgorithm::Sha256);
         assert_eq!(info.digest.len(), 64); // SHA-256 hex is 64 chars
-        // sha256("hello world\n")
+                                           // sha256("hello world\n")
         assert_eq!(
             info.digest,
             "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447"

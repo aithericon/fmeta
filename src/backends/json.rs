@@ -128,6 +128,8 @@ impl JsonExtractor {
                     name,
                     nullable,
                     metadata: Default::default(),
+                    statistics: None,
+                    classifications: vec![],
                 }
             })
             .collect()
@@ -204,6 +206,7 @@ impl JsonExtractor {
             )]),
             format_specific: None,
             preview: None,
+            encrypted: None,
             checksum: None,
             extracted_at: chrono::Utc::now(),
         })
@@ -278,6 +281,7 @@ impl JsonExtractor {
             )]),
             format_specific: None,
             preview: None,
+            encrypted: None,
             checksum: None,
             extracted_at: chrono::Utc::now(),
         })

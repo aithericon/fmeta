@@ -10,7 +10,8 @@ use crate::data_type::DataType;
 use crate::error::MetadataError;
 use crate::extractor::MetadataExtractor;
 use crate::format::{
-    FileFormat, FormatMetadata, ParquetMetadata as PqMeta, RowGroupColumnInfo, RowGroupInfo,
+    ColumnChunkStatistics, FileFormat, FormatMetadata, ParquetMetadata as PqMeta,
+    RowGroupColumnInfo, RowGroupInfo,
 };
 use crate::types::{AttributeValue, ColumnInfo, Dimension, FileMetadata};
 
@@ -59,6 +60,60 @@ impl ParquetExtractor {
             Type::GroupType { .. } => (PhysicalType::BYTE_ARRAY, ConvertedType::NONE),
         }
     }
+
+    /// Extract column chunk statistics from a Parquet column's metadata.
+    fn extract_column_statistics(
+        col: &parquet::file::metadata::ColumnChunkMetaData,
+    ) -> Option<ColumnChunkStatistics> {
+        use parquet::file::statistics::Statistics;
+
+        let stats = col.statistics()?;
+        let (min, max) = match &stats {
+            Statistics::Boolean(s) => (
+                s.min_opt().map(|v| v.to_string()),
+                s.max_opt().map(|v| v.to_string()),
+            ),
+            Statistics::Int32(s) => (
+                s.min_opt().map(|v| v.to_string()),
+                s.max_opt().map(|v| v.to_string()),
+            ),
+            Statistics::Int64(s) => (
+                s.min_opt().map(|v| v.to_string()),
+                s.max_opt().map(|v| v.to_string()),
+            ),
+            Statistics::Float(s) => (
+                s.min_opt().map(|v| v.to_string()),
+                s.max_opt().map(|v| v.to_string()),
+            ),
+            Statistics::Double(s) => (
+                s.min_opt().map(|v| v.to_string()),
+                s.max_opt().map(|v| v.to_string()),
+            ),
+            Statistics::ByteArray(s) => (
+                s.min_opt()
+                    .map(|v| String::from_utf8_lossy(v.data()).into_owned()),
+                s.max_opt()
+                    .map(|v| String::from_utf8_lossy(v.data()).into_owned()),
+            ),
+            Statistics::FixedLenByteArray(s) => (
+                s.min_opt()
+                    .map(|v| String::from_utf8_lossy(v.data()).into_owned()),
+                s.max_opt()
+                    .map(|v| String::from_utf8_lossy(v.data()).into_owned()),
+            ),
+            Statistics::Int96(s) => (
+                s.min_opt().map(|v| format!("{v:?}")),
+                s.max_opt().map(|v| format!("{v:?}")),
+            ),
+        };
+
+        Some(ColumnChunkStatistics {
+            min,
+            max,
+            null_count: stats.null_count_opt(),
+            distinct_count: stats.distinct_count_opt(),
+        })
+    }
 }
 
 impl Default for ParquetExtractor {
@@ -99,6 +154,8 @@ impl MetadataExtractor for ParquetExtractor {
                     data_type: Self::map_type(physical, converted),
                     nullable: field.is_optional(),
                     metadata: Default::default(),
+                    statistics: None,
+                    classifications: vec![],
                 }
             })
             .collect();
@@ -122,6 +179,7 @@ impl MetadataExtractor for ParquetExtractor {
                                 compression: format!("{:?}", col.compression()),
                                 compressed_size: col.compressed_size() as u64,
                                 uncompressed_size: col.uncompressed_size() as u64,
+                                statistics: Self::extract_column_statistics(col),
                             }
                         })
                         .collect(),
@@ -189,6 +247,7 @@ impl MetadataExtractor for ParquetExtractor {
                 row_groups,
             })),
             preview: None,
+            encrypted: None,
             checksum: None,
             extracted_at: chrono::Utc::now(),
         })

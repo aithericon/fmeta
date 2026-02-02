@@ -47,6 +47,9 @@ blake3 = { version = "1", optional = true }
 # Parallel extraction
 rayon = { version = "1.10", optional = true }
 
+# Classification / PII detection
+regex = { version = "1", optional = true }
+
 # CLI
 clap = { version = "4", optional = true, features = ["derive"] }
 
@@ -80,7 +83,8 @@ checksum-sha256 = ["dep:sha2"]
 checksum-blake3 = ["dep:blake3"]
 checksum = ["checksum-sha256"]
 rayon = ["dep:rayon"]
-cli = ["dep:clap", "all-backends", "checksum"]
+classify = ["dep:regex"]
+cli = ["dep:clap", "all-backends", "checksum", "classify"]
 all-backends = ["csv", "json", "parquet", "image", "audio", "video", "zip", "excel", "arrow"]
 
 [[bin]]

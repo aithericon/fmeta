@@ -5,7 +5,11 @@ mod csv_preview_tests {
     #[test]
     fn csv_preview_columns_and_rows() {
         let tmp = tempfile::NamedTempFile::with_suffix(".csv").unwrap();
-        std::fs::write(tmp.path(), "id,name,value\n1,alice,100\n2,bob,200\n3,carol,300\n").unwrap();
+        std::fs::write(
+            tmp.path(),
+            "id,name,value\n1,alice,100\n2,bob,200\n3,carol,300\n",
+        )
+        .unwrap();
 
         let meta =
             extract_metadata_with_preview(tmp.path(), &PreviewOptions::new().with_max_rows(10))
@@ -122,9 +126,7 @@ mod json_preview_tests {
     #[test]
     fn json_preview_respects_max_rows() {
         let tmp = tempfile::NamedTempFile::with_suffix(".json").unwrap();
-        let objects: Vec<String> = (0..20)
-            .map(|i| format!(r#"{{"id":{i}}}"#))
-            .collect();
+        let objects: Vec<String> = (0..20).map(|i| format!(r#"{{"id":{i}}}"#)).collect();
         std::fs::write(tmp.path(), format!("[{}]", objects.join(","))).unwrap();
 
         let meta =

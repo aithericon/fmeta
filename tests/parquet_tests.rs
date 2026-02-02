@@ -154,4 +154,95 @@ mod parquet_tests {
         assert_eq!(meta.columns.len(), back.columns.len());
         assert_eq!(meta.column_names, back.column_names);
     }
+
+    #[test]
+    fn column_chunk_statistics_populated() {
+        let tmp = create_test_parquet();
+        let meta = ParquetExtractor::new().extract(tmp.path()).unwrap();
+
+        match &meta.format_specific {
+            Some(FormatMetadata::Parquet(pq)) => {
+                assert_eq!(pq.row_groups.len(), 1);
+                let rg = &pq.row_groups[0];
+
+                // id column (INT64, REQUIRED): min=1, max=3, null_count=0
+                let id_col = &rg.columns[0];
+                assert!(id_col.column_name.contains("id"));
+                let stats = id_col.statistics.as_ref().expect("id should have stats");
+                assert_eq!(stats.min.as_deref(), Some("1"));
+                assert_eq!(stats.max.as_deref(), Some("3"));
+                assert_eq!(stats.null_count, Some(0));
+
+                // value column (DOUBLE, OPTIONAL): 1 null out of 3
+                let value_col = &rg.columns[2];
+                assert!(value_col.column_name.contains("value"));
+                let stats = value_col
+                    .statistics
+                    .as_ref()
+                    .expect("value should have stats");
+                assert_eq!(stats.null_count, Some(1));
+            }
+            other => panic!("expected Parquet format metadata, got: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn column_chunk_statistics_types() {
+        let tmp = create_test_parquet();
+        let meta = ParquetExtractor::new().extract(tmp.path()).unwrap();
+
+        match &meta.format_specific {
+            Some(FormatMetadata::Parquet(pq)) => {
+                let rg = &pq.row_groups[0];
+
+                // name column (BYTE_ARRAY/UTF8): string stats
+                let name_col = &rg.columns[1];
+                assert!(name_col.column_name.contains("name"));
+                let stats = name_col
+                    .statistics
+                    .as_ref()
+                    .expect("name should have stats");
+                assert_eq!(stats.min.as_deref(), Some("Alice"));
+                assert_eq!(stats.max.as_deref(), Some("Charlie"));
+                assert_eq!(stats.null_count, Some(0));
+
+                // active column (BOOLEAN)
+                let active_col = &rg.columns[3];
+                let stats = active_col
+                    .statistics
+                    .as_ref()
+                    .expect("active should have stats");
+                assert_eq!(stats.min.as_deref(), Some("false"));
+                assert_eq!(stats.max.as_deref(), Some("true"));
+
+                // count column (INT32)
+                let count_col = &rg.columns[4];
+                let stats = count_col
+                    .statistics
+                    .as_ref()
+                    .expect("count should have stats");
+                assert_eq!(stats.min.as_deref(), Some("10"));
+                assert_eq!(stats.max.as_deref(), Some("30"));
+            }
+            other => panic!("expected Parquet format metadata, got: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn column_chunk_statistics_serde_round_trip() {
+        let tmp = create_test_parquet();
+        let meta = ParquetExtractor::new().extract(tmp.path()).unwrap();
+        let json = serde_json::to_string_pretty(&meta).unwrap();
+        let back: aithericon_file_metadata::FileMetadata = serde_json::from_str(&json).unwrap();
+
+        match (&meta.format_specific, &back.format_specific) {
+            (Some(FormatMetadata::Parquet(orig)), Some(FormatMetadata::Parquet(rt))) => {
+                assert_eq!(
+                    orig.row_groups[0].columns[0].statistics,
+                    rt.row_groups[0].columns[0].statistics
+                );
+            }
+            _ => panic!("format_specific mismatch after round-trip"),
+        }
+    }
 }

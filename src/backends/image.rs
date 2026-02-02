@@ -128,6 +128,7 @@ impl MetadataExtractor for ImageExtractor {
                 compression: None,
             })),
             preview: None,
+            encrypted: None,
             checksum: None,
             extracted_at: chrono::Utc::now(),
         })

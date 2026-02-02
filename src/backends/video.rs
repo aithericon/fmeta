@@ -132,6 +132,7 @@ impl MetadataExtractor for VideoExtractor {
                 subtitle_tracks: None,
             })),
             preview: None,
+            encrypted: None,
             checksum: None,
             extracted_at: chrono::Utc::now(),
         })

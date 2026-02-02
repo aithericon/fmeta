@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::MetadataError;
 
 /// Supported checksum algorithms.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ChecksumAlgorithm {
     Sha256,

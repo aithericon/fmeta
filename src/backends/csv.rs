@@ -137,6 +137,8 @@ impl MetadataExtractor for CsvExtractor {
                     data_type: Self::infer_type(&refs),
                     nullable: has_empty,
                     metadata: Default::default(),
+                    statistics: None,
+                    classifications: vec![],
                 }
             })
             .collect();
@@ -175,6 +177,7 @@ impl MetadataExtractor for CsvExtractor {
                 comment_lines: 0,
             })),
             preview: None,
+            encrypted: None,
             checksum: None,
             extracted_at: chrono::Utc::now(),
         })
