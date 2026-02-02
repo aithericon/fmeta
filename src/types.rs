@@ -1,0 +1,191 @@
+use std::collections::HashMap;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::data_type::DataType;
+use crate::format::{FileFormat, FormatMetadata};
+
+/// Top-level metadata extracted from a file.
+///
+/// Designed for PostgreSQL JSONB storage: commonly-queried fields are promoted
+/// to top-level scalars for efficient indexing.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FileMetadata {
+    /// Detected or specified file format.
+    pub format: FileFormat,
+
+    // -- Promoted scalars for JSONB indexing --
+    /// Total row count (for tabular/matrix data). Directly indexable in JSONB.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub num_rows: Option<u64>,
+    /// Total column/field count. Directly indexable in JSONB.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub num_columns: Option<u64>,
+    /// File size in bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_size_bytes: Option<u64>,
+
+    // -- Queryable shortcuts --
+    /// Column names as a flat string list.
+    /// Enables efficient JSONB queries: `metadata->'column_names' ? 'temperature'`
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub column_names: Vec<String>,
+
+    // -- Full structural data --
+    /// Named dimensions with sizes.
+    /// Examples: `[rows: 1000, cols: 50]` for tabular, `[z: 10, y: 256, x: 256]` for 3D arrays,
+    /// `[width: 1920, height: 1080]` for images.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dimensions: Vec<Dimension>,
+    /// Full column schema with types. Empty for non-tabular formats.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<ColumnInfo>,
+
+    // -- Attributes as object (not array) for JSONB key access --
+    /// Key-value metadata extracted from the file.
+    /// Serializes to a JSON object: `{"author": {"type": "String", "value": "..."}}`
+    /// Queryable with `metadata->'attributes'->>'author'`.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub attributes: HashMap<String, AttributeValue>,
+
+    // -- Format-specific details --
+    /// Format-specific metadata (typed enum, not opaque JSON).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format_specific: Option<FormatMetadata>,
+
+    /// When the metadata was extracted.
+    pub extracted_at: DateTime<Utc>,
+}
+
+/// A named dimension with its size.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Dimension {
+    /// Human-readable name (e.g., "rows", "columns", "width", "height", "depth", "time").
+    pub name: String,
+    /// Size along this dimension. `None` if unknown or unlimited (e.g., NetCDF unlimited dims).
+    pub size: Option<u64>,
+}
+
+/// Schema information for a single column/field.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ColumnInfo {
+    /// Column name.
+    pub name: String,
+    /// Inferred or declared data type.
+    pub data_type: DataType,
+    /// Whether the column can contain null/missing values.
+    pub nullable: bool,
+    /// Per-column metadata (as JSONB object for efficient key access).
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub metadata: HashMap<String, AttributeValue>,
+}
+
+/// Typed metadata value.
+///
+/// Uses `#[serde(tag = "type", content = "value")]` for unambiguous JSON representation
+/// that distinguishes `{"type":"Int","value":42}` from `{"type":"Float","value":42.0}`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value")]
+pub enum AttributeValue {
+    String(String),
+    Int(i64),
+    Float(f64),
+    Bool(bool),
+    Bytes(Vec<u8>),
+    List(Vec<AttributeValue>),
+    Null,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::format::FileFormat;
+
+    #[test]
+    fn file_metadata_round_trip() {
+        let meta = FileMetadata {
+            format: FileFormat::Csv,
+            num_rows: Some(1000),
+            num_columns: Some(5),
+            file_size_bytes: Some(48_000),
+            column_names: vec!["id".into(), "name".into(), "value".into()],
+            dimensions: vec![
+                Dimension {
+                    name: "rows".into(),
+                    size: Some(1000),
+                },
+                Dimension {
+                    name: "columns".into(),
+                    size: Some(5),
+                },
+            ],
+            columns: vec![ColumnInfo {
+                name: "id".into(),
+                data_type: DataType::Int64,
+                nullable: false,
+                metadata: HashMap::new(),
+            }],
+            attributes: HashMap::from([
+                ("source".into(), AttributeValue::String("sensor_a".into())),
+                ("version".into(), AttributeValue::Int(2)),
+            ]),
+            format_specific: None,
+            extracted_at: Utc::now(),
+        };
+
+        let json = serde_json::to_string_pretty(&meta).unwrap();
+        let back: FileMetadata = serde_json::from_str(&json).unwrap();
+        assert_eq!(meta.format, back.format);
+        assert_eq!(meta.num_rows, back.num_rows);
+        assert_eq!(meta.column_names, back.column_names);
+        assert_eq!(meta.attributes.len(), back.attributes.len());
+    }
+
+    #[test]
+    fn attribute_value_tagged_serialization() {
+        let val = AttributeValue::Int(42);
+        let json = serde_json::to_string(&val).unwrap();
+        assert!(json.contains(r#""type":"Int"#));
+        assert!(json.contains(r#""value":42"#));
+
+        let back: AttributeValue = serde_json::from_str(&json).unwrap();
+        assert_eq!(val, back);
+    }
+
+    #[test]
+    fn attributes_serialize_as_object() {
+        let attrs: HashMap<String, AttributeValue> = HashMap::from([
+            ("author".into(), AttributeValue::String("test".into())),
+            ("count".into(), AttributeValue::Int(10)),
+        ]);
+
+        let json = serde_json::to_value(&attrs).unwrap();
+        // Should be a JSON object, not an array
+        assert!(json.is_object());
+        assert!(json.get("author").is_some());
+        assert!(json.get("count").is_some());
+    }
+
+    #[test]
+    fn empty_fields_omitted_in_json() {
+        let meta = FileMetadata {
+            format: FileFormat::Csv,
+            num_rows: None,
+            num_columns: None,
+            file_size_bytes: None,
+            column_names: vec![],
+            dimensions: vec![],
+            columns: vec![],
+            attributes: HashMap::new(),
+            format_specific: None,
+            extracted_at: Utc::now(),
+        };
+
+        let json = serde_json::to_string(&meta).unwrap();
+        assert!(!json.contains("num_rows"));
+        assert!(!json.contains("column_names"));
+        assert!(!json.contains("attributes"));
+        assert!(!json.contains("format_specific"));
+    }
+}

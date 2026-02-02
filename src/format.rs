@@ -1,0 +1,362 @@
+use serde::{Deserialize, Serialize};
+
+use crate::types::AttributeValue;
+
+// ============================================================================
+// File format identification
+// ============================================================================
+
+/// Supported file formats.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FileFormat {
+    // Tabular / columnar
+    Csv,
+    Parquet,
+    Json,
+    Arrow,
+    // Scientific
+    Hdf5,
+    NetCdf,
+    Fits,
+    // Image
+    Jpeg,
+    Png,
+    Tiff,
+    WebP,
+    Gif,
+    Bmp,
+    // Audio
+    Mp3,
+    Flac,
+    Wav,
+    Ogg,
+    Aac,
+    // Video
+    Mp4,
+    Mkv,
+    Avi,
+    WebM,
+    /// Format we can identify by name but don't have a typed variant for.
+    Unknown(String),
+}
+
+// ============================================================================
+// Format-specific metadata (typed enum)
+// ============================================================================
+
+/// Format-specific metadata, dispatched by format variant.
+///
+/// Uses `#[serde(tag = "format", content = "details")]` for clean JSONB queries:
+/// `metadata->'format_specific'->>'format'` gives the discriminant.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "format", content = "details")]
+pub enum FormatMetadata {
+    // Tabular / columnar
+    Csv(CsvMetadata),
+    Parquet(ParquetMetadata),
+    Arrow(ArrowMetadata),
+    // Scientific
+    Hdf5(Hdf5Metadata),
+    NetCdf(NetCdfMetadata),
+    Fits(FitsMetadata),
+    // Media
+    Image(ImageMetadata),
+    Audio(AudioMetadata),
+    Video(VideoMetadata),
+}
+
+// ============================================================================
+// Tabular formats
+// ============================================================================
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CsvMetadata {
+    /// Field delimiter (e.g., ',' or '\t').
+    pub delimiter: char,
+    /// Quote character (typically '"').
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quote_char: Option<char>,
+    /// Whether the first row is a header.
+    pub has_header: bool,
+    /// Detected or declared text encoding (e.g., "utf-8").
+    pub encoding: String,
+    /// Number of comment/skip lines at the top.
+    #[serde(default)]
+    pub comment_lines: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ParquetMetadata {
+    /// Number of row groups in the file.
+    pub num_row_groups: usize,
+    /// Total rows across all row groups.
+    pub num_rows: u64,
+    /// Compression codec (e.g., "SNAPPY", "ZSTD", "GZIP", "NONE").
+    pub compression: String,
+    /// The "created_by" string from the file footer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_by: Option<String>,
+    /// Parquet format version.
+    pub version: i32,
+    /// Per-row-group information.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub row_groups: Vec<RowGroupInfo>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RowGroupInfo {
+    pub num_rows: u64,
+    /// Total compressed byte size.
+    pub total_byte_size: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<RowGroupColumnInfo>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RowGroupColumnInfo {
+    pub column_name: String,
+    pub compression: String,
+    pub compressed_size: u64,
+    pub uncompressed_size: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ArrowMetadata {
+    pub num_record_batches: usize,
+    pub schema_fields: Vec<String>,
+}
+
+// ============================================================================
+// Scientific formats
+// ============================================================================
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Hdf5Metadata {
+    /// Hierarchical group structure.
+    pub groups: Vec<Hdf5Group>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Hdf5Group {
+    /// Full path in the HDF5 hierarchy (e.g., "/data/measurements").
+    pub path: String,
+    /// Dataset names within this group.
+    pub datasets: Vec<String>,
+    /// Group-level attributes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attributes: Vec<(String, AttributeValue)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NetCdfMetadata {
+    /// CF conventions string (e.g., "CF-1.8").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conventions: Option<String>,
+    /// Unlimited (record) dimension names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unlimited_dimensions: Vec<String>,
+    /// Variable names.
+    pub variables: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FitsMetadata {
+    /// Number of Header Data Units.
+    pub num_hdus: usize,
+    /// BITPIX value of the primary HDU (bits per pixel).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub primary_bitpix: Option<i32>,
+    /// Header cards from the primary HDU.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub header_cards: Vec<FitsHeaderCard>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FitsHeaderCard {
+    pub keyword: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
+}
+
+// ============================================================================
+// Media formats
+// ============================================================================
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ImageMetadata {
+    /// Image width in pixels.
+    pub width: u32,
+    /// Image height in pixels.
+    pub height: u32,
+    /// Color space (e.g., "RGB", "RGBA", "Grayscale", "CMYK").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_space: Option<String>,
+    /// Bits per channel.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bit_depth: Option<u32>,
+    /// Number of color channels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channels: Option<u32>,
+    /// Whether the image is animated (e.g., animated GIF/WebP/PNG).
+    #[serde(default)]
+    pub animated: bool,
+    /// Number of frames for animated images.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frame_count: Option<u32>,
+    /// DPI / resolution.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dpi: Option<f64>,
+    /// Compression method (e.g., "lossless", "lossy", "none").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compression: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AudioMetadata {
+    /// Duration in seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_secs: Option<f64>,
+    /// Sample rate in Hz (e.g., 44100, 48000).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample_rate: Option<u32>,
+    /// Number of audio channels (1 = mono, 2 = stereo).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channels: Option<u32>,
+    /// Bits per sample (e.g., 16, 24, 32).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bit_depth: Option<u32>,
+    /// Bitrate in kbps.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bitrate_kbps: Option<u32>,
+    /// Codec name (e.g., "mp3", "flac", "aac", "vorbis").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codec: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct VideoMetadata {
+    /// Video width in pixels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    /// Video height in pixels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    /// Duration in seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_secs: Option<f64>,
+    /// Frames per second.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fps: Option<f64>,
+    /// Video codec (e.g., "h264", "h265", "vp9", "av1").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video_codec: Option<String>,
+    /// Audio codec of the primary audio track.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_codec: Option<String>,
+    /// Total bitrate in kbps.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bitrate_kbps: Option<u32>,
+    /// Number of audio tracks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_tracks: Option<u32>,
+    /// Number of subtitle tracks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtitle_tracks: Option<u32>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn format_metadata_tagged_serialization() {
+        let csv = FormatMetadata::Csv(CsvMetadata {
+            delimiter: ',',
+            quote_char: Some('"'),
+            has_header: true,
+            encoding: "utf-8".into(),
+            comment_lines: 0,
+        });
+
+        let json = serde_json::to_string(&csv).unwrap();
+        assert!(json.contains(r#""format":"Csv""#));
+        assert!(json.contains(r#""details":"#));
+
+        let back: FormatMetadata = serde_json::from_str(&json).unwrap();
+        assert_eq!(csv, back);
+    }
+
+    #[test]
+    fn image_metadata_round_trip() {
+        let img = FormatMetadata::Image(ImageMetadata {
+            width: 1920,
+            height: 1080,
+            color_space: Some("RGB".into()),
+            bit_depth: Some(8),
+            channels: Some(3),
+            animated: false,
+            frame_count: None,
+            dpi: Some(72.0),
+            compression: Some("lossy".into()),
+        });
+
+        let json = serde_json::to_string(&img).unwrap();
+        let back: FormatMetadata = serde_json::from_str(&json).unwrap();
+        assert_eq!(img, back);
+    }
+
+    #[test]
+    fn audio_metadata_round_trip() {
+        let audio = FormatMetadata::Audio(AudioMetadata {
+            duration_secs: Some(245.5),
+            sample_rate: Some(44100),
+            channels: Some(2),
+            bit_depth: Some(16),
+            bitrate_kbps: Some(320),
+            codec: Some("mp3".into()),
+        });
+
+        let json = serde_json::to_string(&audio).unwrap();
+        let back: FormatMetadata = serde_json::from_str(&json).unwrap();
+        assert_eq!(audio, back);
+    }
+
+    #[test]
+    fn video_metadata_round_trip() {
+        let video = FormatMetadata::Video(VideoMetadata {
+            width: Some(3840),
+            height: Some(2160),
+            duration_secs: Some(7200.0),
+            fps: Some(23.976),
+            video_codec: Some("h265".into()),
+            audio_codec: Some("aac".into()),
+            bitrate_kbps: Some(15000),
+            audio_tracks: Some(2),
+            subtitle_tracks: Some(3),
+        });
+
+        let json = serde_json::to_string(&video).unwrap();
+        let back: FormatMetadata = serde_json::from_str(&json).unwrap();
+        assert_eq!(video, back);
+    }
+
+    #[test]
+    fn file_format_round_trip() {
+        for fmt in [
+            FileFormat::Csv,
+            FileFormat::Parquet,
+            FileFormat::Hdf5,
+            FileFormat::Jpeg,
+            FileFormat::Mp3,
+            FileFormat::Mp4,
+            FileFormat::Unknown("custom".into()),
+        ] {
+            let json = serde_json::to_string(&fmt).unwrap();
+            let back: FileFormat = serde_json::from_str(&json).unwrap();
+            assert_eq!(fmt, back);
+        }
+    }
+}

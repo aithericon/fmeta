@@ -1,0 +1,52 @@
+//! Unified file metadata extraction for scientific, tabular, and media data formats.
+//!
+//! This crate provides:
+//! - Cross-format metadata types ([`FileMetadata`], [`ColumnInfo`], [`DataType`])
+//! - Format-specific typed metadata ([`FormatMetadata`] enum)
+//! - Pluggable [`MetadataExtractor`] trait with feature-gated backends
+//!
+//! The type layout is optimized for PostgreSQL JSONB storage and querying.
+//!
+//! # Features
+//!
+//! - `csv` — CSV/TSV metadata extraction
+//! - `parquet` — Parquet footer metadata extraction
+//! - `all-backends` — All available backends
+
+pub mod data_type;
+pub mod detect;
+pub mod error;
+pub mod extractor;
+pub mod format;
+pub mod types;
+
+pub mod backends;
+
+// Re-export core types at crate root
+pub use data_type::DataType;
+pub use detect::{detect_format, detect_from_extension};
+pub use error::MetadataError;
+pub use extractor::MetadataExtractor;
+pub use format::*;
+pub use types::*;
+
+#[cfg(feature = "csv")]
+pub use backends::csv::CsvExtractor;
+
+#[cfg(feature = "parquet")]
+pub use backends::parquet::ParquetExtractor;
+
+/// Convenience function: detect format from path and extract metadata.
+///
+/// Returns `Err(MetadataError::UnsupportedFormat)` if no backend is available
+/// for the detected format.
+pub fn extract_metadata(path: &std::path::Path) -> Result<FileMetadata, MetadataError> {
+    let format = detect_format(path)?;
+    match format {
+        #[cfg(feature = "csv")]
+        FileFormat::Csv => CsvExtractor::new().extract(path),
+        #[cfg(feature = "parquet")]
+        FileFormat::Parquet => ParquetExtractor::new().extract(path),
+        other => Err(MetadataError::UnsupportedFormat(format!("{other:?}"))),
+    }
+}
