@@ -193,6 +193,7 @@ impl MetadataExtractor for ExcelExtractor {
 
         Ok(FileMetadata {
             format,
+            mime_type: None,
             num_rows: Some(first_num_rows),
             num_columns: Some(first_num_columns),
             file_size_bytes: file_size,
@@ -218,6 +219,8 @@ impl MetadataExtractor for ExcelExtractor {
                 num_sheets,
                 sheets,
             })),
+            preview: None,
+            checksum: None,
             extracted_at: chrono::Utc::now(),
         })
     }

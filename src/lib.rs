@@ -17,21 +17,29 @@
 //! - `video` — Video container metadata (MP4, MKV, WebM) via symphonia
 //! - `all-backends` — All available backends
 
+pub mod checksum;
 pub mod data_type;
 pub mod detect;
+pub mod diff;
 pub mod error;
 pub mod extractor;
 pub mod format;
+pub mod preview;
+pub mod reader_extractor;
 pub mod types;
 
 pub mod backends;
 
 // Re-export core types at crate root
+pub use checksum::{compute_checksum, ChecksumAlgorithm, ChecksumInfo};
 pub use data_type::DataType;
-pub use detect::{detect_format, detect_from_extension};
+pub use detect::{detect_format, detect_format_from_bytes, detect_from_extension};
+pub use diff::{diff_schema, ColumnChange, ColumnDiff, SchemaDiff};
 pub use error::MetadataError;
 pub use extractor::MetadataExtractor;
 pub use format::*;
+pub use preview::{ContentPreview, PreviewOptions};
+pub use reader_extractor::{extract_metadata_from_reader, FormatHint};
 pub use types::*;
 
 #[cfg(feature = "csv")]
@@ -67,6 +75,9 @@ pub mod async_api;
 #[cfg(feature = "tokio")]
 pub use async_api::{extract_all_async, extract_metadata_async};
 
+#[cfg(all(feature = "tokio", feature = "rayon"))]
+pub use async_api::extract_all_parallel_async;
+
 // ============================================================================
 // Batch extraction
 // ============================================================================
@@ -86,6 +97,8 @@ pub struct ExtractAllOptions {
     pub max_depth: Option<usize>,
     /// Whether to skip hidden files and directories (names starting with '.').
     pub skip_hidden: bool,
+    /// Checksum algorithm to compute for each file. `None` = skip checksums.
+    pub checksum: Option<checksum::ChecksumAlgorithm>,
 }
 
 impl Default for ExtractAllOptions {
@@ -93,6 +106,7 @@ impl Default for ExtractAllOptions {
         Self {
             max_depth: None,
             skip_hidden: true,
+            checksum: None,
         }
     }
 }
@@ -109,6 +123,11 @@ impl ExtractAllOptions {
 
     pub fn include_hidden(mut self) -> Self {
         self.skip_hidden = false;
+        self
+    }
+
+    pub fn with_checksum(mut self, algorithm: checksum::ChecksumAlgorithm) -> Self {
+        self.checksum = Some(algorithm);
         self
     }
 }
@@ -171,10 +190,106 @@ fn walk_dir(
                 walk_dir(&path, current_depth + 1, options, results);
             }
         } else if path.is_file() {
-            let result = extract_metadata(&path);
+            let result = extract_metadata(&path).map(|mut meta| {
+                if let Some(algo) = &options.checksum {
+                    meta.checksum = checksum::compute_checksum(&path, algo.clone()).ok();
+                }
+                meta
+            });
             results.push(FileResult { path, result });
         }
     }
+}
+
+/// Collect file paths from a directory matching the extraction options.
+///
+/// Walks the directory tree respecting depth and hidden-file settings,
+/// returns a sorted `Vec<PathBuf>` of regular files found.
+pub fn collect_paths(
+    dir: &std::path::Path,
+    options: &ExtractAllOptions,
+) -> Result<Vec<std::path::PathBuf>, MetadataError> {
+    if !dir.exists() {
+        return Err(MetadataError::FileNotFound(dir.to_path_buf()));
+    }
+    if !dir.is_dir() {
+        return Err(MetadataError::Io {
+            path: dir.to_path_buf(),
+            source: std::io::Error::new(
+                std::io::ErrorKind::NotADirectory,
+                "path is not a directory",
+            ),
+        });
+    }
+    let mut paths = Vec::new();
+    collect_paths_recursive(dir, 0, options, &mut paths);
+    Ok(paths)
+}
+
+fn collect_paths_recursive(
+    dir: &std::path::Path,
+    current_depth: usize,
+    options: &ExtractAllOptions,
+    paths: &mut Vec<std::path::PathBuf>,
+) {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(_) => return,
+    };
+
+    let mut entries: Vec<_> = entries.filter_map(|e| e.ok()).collect();
+    entries.sort_by_key(|e| e.file_name());
+
+    for entry in entries {
+        let path = entry.path();
+        let file_name = entry.file_name();
+        let name = file_name.to_string_lossy();
+
+        if options.skip_hidden && name.starts_with('.') {
+            continue;
+        }
+
+        if path.is_dir() {
+            if options.max_depth.is_none_or(|max| current_depth < max) {
+                collect_paths_recursive(&path, current_depth + 1, options, paths);
+            }
+        } else if path.is_file() {
+            paths.push(path);
+        }
+    }
+}
+
+/// Walk a directory and extract metadata from all recognized files **in parallel** using rayon.
+///
+/// Requires the `rayon` feature. Results are sorted by path for deterministic output.
+#[cfg(feature = "rayon")]
+pub fn extract_all_parallel(
+    dir: &std::path::Path,
+    options: &ExtractAllOptions,
+) -> Result<Vec<FileResult>, MetadataError> {
+    use rayon::prelude::*;
+
+    let paths = collect_paths(dir, options)?;
+    let checksum_algo = options.checksum.clone();
+
+    let mut results: Vec<FileResult> = paths
+        .par_iter()
+        .map(|path| {
+            let result = extract_metadata(path).map(|mut meta| {
+                if let Some(algo) = &checksum_algo {
+                    meta.checksum = checksum::compute_checksum(path, algo.clone()).ok();
+                }
+                meta
+            });
+            FileResult {
+                path: path.clone(),
+                result,
+            }
+        })
+        .collect();
+
+    results.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(results)
 }
 
 /// Convenience function: detect format from path and extract metadata.
@@ -215,6 +330,21 @@ pub fn extract_metadata(path: &std::path::Path) -> Result<FileMetadata, Metadata
         FileFormat::Arrow => ArrowExtractor::new().extract(path),
         other => Err(MetadataError::UnsupportedFormat(format!("{other:?}"))),
     }?;
+    meta.mime_type = Some(meta.format.mime_type().to_string());
     meta.populate_fs_metadata(path);
+    Ok(meta)
+}
+
+/// Extract metadata and include a content preview for tabular formats.
+///
+/// Calls [`extract_metadata`] and then extracts the first N rows as a
+/// [`ContentPreview`]. Non-tabular formats (images, audio, video, archives)
+/// will have `preview: None`.
+pub fn extract_metadata_with_preview(
+    path: &std::path::Path,
+    preview_options: &preview::PreviewOptions,
+) -> Result<FileMetadata, MetadataError> {
+    let mut meta = extract_metadata(path)?;
+    meta.preview = preview::extract_preview(path, &meta.format, preview_options, meta.num_rows);
     Ok(meta)
 }

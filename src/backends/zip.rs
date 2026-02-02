@@ -158,6 +158,7 @@ impl MetadataExtractor for ZipExtractor {
 
         Ok(FileMetadata {
             format: FileFormat::Zip,
+            mime_type: None,
             num_rows: None,
             num_columns: None,
             file_size_bytes: file_size,
@@ -179,6 +180,8 @@ impl MetadataExtractor for ZipExtractor {
                 comment,
                 entries,
             })),
+            preview: None,
+            checksum: None,
             extracted_at: chrono::Utc::now(),
         })
     }

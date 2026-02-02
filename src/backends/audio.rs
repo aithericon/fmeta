@@ -88,6 +88,7 @@ impl MetadataExtractor for AudioExtractor {
 
         Ok(FileMetadata {
             format,
+            mime_type: None,
             num_rows: None,
             num_columns: None,
             file_size_bytes: file_size,
@@ -108,6 +109,8 @@ impl MetadataExtractor for AudioExtractor {
                 bitrate_kbps,
                 codec: codec_str,
             })),
+            preview: None,
+            checksum: None,
             extracted_at: chrono::Utc::now(),
         })
     }

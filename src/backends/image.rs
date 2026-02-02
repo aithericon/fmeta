@@ -94,6 +94,7 @@ impl MetadataExtractor for ImageExtractor {
 
         Ok(FileMetadata {
             format,
+            mime_type: None,
             num_rows: None,
             num_columns: None,
             file_size_bytes: file_size,
@@ -126,6 +127,8 @@ impl MetadataExtractor for ImageExtractor {
                 dpi: None,
                 compression: None,
             })),
+            preview: None,
+            checksum: None,
             extracted_at: chrono::Utc::now(),
         })
     }

@@ -177,6 +177,7 @@ impl JsonExtractor {
 
         Ok(FileMetadata {
             format: FileFormat::Json,
+            mime_type: None,
             num_rows: Some(row_count),
             num_columns: Some(num_columns),
             file_size_bytes: file_size,
@@ -202,6 +203,8 @@ impl JsonExtractor {
                 AttributeValue::String("jsonl".into()),
             )]),
             format_specific: None,
+            preview: None,
+            checksum: None,
             extracted_at: chrono::Utc::now(),
         })
     }
@@ -250,6 +253,7 @@ impl JsonExtractor {
 
         Ok(FileMetadata {
             format: FileFormat::Json,
+            mime_type: None,
             num_rows: Some(row_count),
             num_columns: if num_columns > 0 {
                 Some(num_columns)
@@ -273,6 +277,8 @@ impl JsonExtractor {
                 AttributeValue::String(json_format.into()),
             )]),
             format_specific: None,
+            preview: None,
+            checksum: None,
             extracted_at: chrono::Utc::now(),
         })
     }

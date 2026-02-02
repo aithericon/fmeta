@@ -145,6 +145,7 @@ impl MetadataExtractor for CsvExtractor {
 
         Ok(FileMetadata {
             format: FileFormat::Csv,
+            mime_type: None,
             num_rows: Some(row_count),
             num_columns: Some(num_columns),
             file_size_bytes: file_size,
@@ -173,6 +174,8 @@ impl MetadataExtractor for CsvExtractor {
                 encoding: "utf-8".into(),
                 comment_lines: 0,
             })),
+            preview: None,
+            checksum: None,
             extracted_at: chrono::Utc::now(),
         })
     }

@@ -28,7 +28,11 @@ impl Default for ArrowExtractor {
     }
 }
 
-/// Map an Arrow DataType to our cross-format DataType.
+/// Map an Arrow DataType to our cross-format DataType (public for reader_extractor).
+pub fn map_arrow_type_public(arrow_type: &ArrowDataType) -> DataType {
+    map_arrow_type(arrow_type)
+}
+
 fn map_arrow_type(arrow_type: &ArrowDataType) -> DataType {
     match arrow_type {
         ArrowDataType::Boolean => DataType::Boolean,
@@ -119,6 +123,7 @@ impl MetadataExtractor for ArrowExtractor {
 
         Ok(FileMetadata {
             format: FileFormat::Arrow,
+            mime_type: None,
             num_rows: Some(total_rows),
             num_columns: Some(num_columns),
             file_size_bytes: file_size,
@@ -144,6 +149,8 @@ impl MetadataExtractor for ArrowExtractor {
                 num_record_batches: num_batches,
                 schema_fields,
             })),
+            preview: None,
+            checksum: None,
             extracted_at: chrono::Utc::now(),
         })
     }

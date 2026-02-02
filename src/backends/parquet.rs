@@ -158,6 +158,7 @@ impl MetadataExtractor for ParquetExtractor {
 
         Ok(FileMetadata {
             format: FileFormat::Parquet,
+            mime_type: None,
             num_rows: Some(total_rows),
             num_columns: Some(num_columns),
             file_size_bytes: file_size,
@@ -187,6 +188,8 @@ impl MetadataExtractor for ParquetExtractor {
                 version: parquet_meta.version(),
                 row_groups,
             })),
+            preview: None,
+            checksum: None,
             extracted_at: chrono::Utc::now(),
         })
     }

@@ -54,6 +54,48 @@ pub enum FileFormat {
     Unknown(String),
 }
 
+impl FileFormat {
+    /// Return the MIME type string for this format.
+    pub fn mime_type(&self) -> &str {
+        match self {
+            Self::Csv => "text/csv",
+            Self::Json => "application/json",
+            Self::Parquet => "application/vnd.apache.parquet",
+            Self::Arrow => "application/vnd.apache.arrow.file",
+            Self::Xlsx => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            Self::Xls => "application/vnd.ms-excel",
+            Self::Ods => "application/vnd.oasis.opendocument.spreadsheet",
+            Self::Hdf5 => "application/x-hdf5",
+            Self::NetCdf => "application/x-netcdf",
+            Self::Fits => "application/fits",
+            Self::Jpeg => "image/jpeg",
+            Self::Png => "image/png",
+            Self::Tiff => "image/tiff",
+            Self::WebP => "image/webp",
+            Self::Gif => "image/gif",
+            Self::Bmp => "image/bmp",
+            Self::Mp3 => "audio/mpeg",
+            Self::Flac => "audio/flac",
+            Self::Wav => "audio/wav",
+            Self::Ogg => "audio/ogg",
+            Self::Aac => "audio/aac",
+            Self::Mp4 => "video/mp4",
+            Self::Mkv => "video/x-matroska",
+            Self::Avi => "video/x-msvideo",
+            Self::WebM => "video/webm",
+            Self::Zip => "application/zip",
+            Self::Tar => "application/x-tar",
+            Self::Gzip => "application/gzip",
+            Self::Bzip2 => "application/x-bzip2",
+            Self::Xz => "application/x-xz",
+            Self::Zstd => "application/zstd",
+            Self::SevenZip => "application/x-7z-compressed",
+            Self::Rar => "application/vnd.rar",
+            Self::Unknown(_) => "application/octet-stream",
+        }
+    }
+}
+
 // ============================================================================
 // Format-specific metadata (typed enum)
 // ============================================================================
@@ -504,6 +546,62 @@ mod tests {
         let json = serde_json::to_string(&ss).unwrap();
         let back: FormatMetadata = serde_json::from_str(&json).unwrap();
         assert_eq!(ss, back);
+    }
+
+    #[test]
+    fn mime_type_mapping() {
+        assert_eq!(FileFormat::Csv.mime_type(), "text/csv");
+        assert_eq!(FileFormat::Json.mime_type(), "application/json");
+        assert_eq!(
+            FileFormat::Parquet.mime_type(),
+            "application/vnd.apache.parquet"
+        );
+        assert_eq!(
+            FileFormat::Arrow.mime_type(),
+            "application/vnd.apache.arrow.file"
+        );
+        assert_eq!(
+            FileFormat::Xlsx.mime_type(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        );
+        assert_eq!(FileFormat::Xls.mime_type(), "application/vnd.ms-excel");
+        assert_eq!(
+            FileFormat::Ods.mime_type(),
+            "application/vnd.oasis.opendocument.spreadsheet"
+        );
+        assert_eq!(FileFormat::Hdf5.mime_type(), "application/x-hdf5");
+        assert_eq!(FileFormat::NetCdf.mime_type(), "application/x-netcdf");
+        assert_eq!(FileFormat::Fits.mime_type(), "application/fits");
+        assert_eq!(FileFormat::Jpeg.mime_type(), "image/jpeg");
+        assert_eq!(FileFormat::Png.mime_type(), "image/png");
+        assert_eq!(FileFormat::Tiff.mime_type(), "image/tiff");
+        assert_eq!(FileFormat::WebP.mime_type(), "image/webp");
+        assert_eq!(FileFormat::Gif.mime_type(), "image/gif");
+        assert_eq!(FileFormat::Bmp.mime_type(), "image/bmp");
+        assert_eq!(FileFormat::Mp3.mime_type(), "audio/mpeg");
+        assert_eq!(FileFormat::Flac.mime_type(), "audio/flac");
+        assert_eq!(FileFormat::Wav.mime_type(), "audio/wav");
+        assert_eq!(FileFormat::Ogg.mime_type(), "audio/ogg");
+        assert_eq!(FileFormat::Aac.mime_type(), "audio/aac");
+        assert_eq!(FileFormat::Mp4.mime_type(), "video/mp4");
+        assert_eq!(FileFormat::Mkv.mime_type(), "video/x-matroska");
+        assert_eq!(FileFormat::Avi.mime_type(), "video/x-msvideo");
+        assert_eq!(FileFormat::WebM.mime_type(), "video/webm");
+        assert_eq!(FileFormat::Zip.mime_type(), "application/zip");
+        assert_eq!(FileFormat::Tar.mime_type(), "application/x-tar");
+        assert_eq!(FileFormat::Gzip.mime_type(), "application/gzip");
+        assert_eq!(FileFormat::Bzip2.mime_type(), "application/x-bzip2");
+        assert_eq!(FileFormat::Xz.mime_type(), "application/x-xz");
+        assert_eq!(FileFormat::Zstd.mime_type(), "application/zstd");
+        assert_eq!(
+            FileFormat::SevenZip.mime_type(),
+            "application/x-7z-compressed"
+        );
+        assert_eq!(FileFormat::Rar.mime_type(), "application/vnd.rar");
+        assert_eq!(
+            FileFormat::Unknown("custom".into()).mime_type(),
+            "application/octet-stream"
+        );
     }
 
     #[test]

@@ -3,8 +3,10 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::checksum::ChecksumInfo;
 use crate::data_type::DataType;
 use crate::format::{FileFormat, FormatMetadata};
+use crate::preview::ContentPreview;
 
 /// Top-level metadata extracted from a file.
 ///
@@ -14,6 +16,9 @@ use crate::format::{FileFormat, FormatMetadata};
 pub struct FileMetadata {
     /// Detected or specified file format.
     pub format: FileFormat,
+    /// MIME type string for the detected format.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mime_type: Option<String>,
 
     // -- Promoted scalars for JSONB indexing --
     /// Total row count (for tabular/matrix data). Directly indexable in JSONB.
@@ -70,6 +75,14 @@ pub struct FileMetadata {
     /// Format-specific metadata (typed enum, not opaque JSON).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub format_specific: Option<FormatMetadata>,
+
+    /// Content preview (first N rows for tabular formats).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview: Option<ContentPreview>,
+
+    /// File checksum (not auto-populated; set via [`crate::checksum::compute_checksum`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checksum: Option<ChecksumInfo>,
 
     /// When the metadata was extracted.
     pub extracted_at: DateTime<Utc>,
@@ -152,6 +165,7 @@ mod tests {
     fn file_metadata_round_trip() {
         let meta = FileMetadata {
             format: FileFormat::Csv,
+            mime_type: None,
             num_rows: Some(1000),
             num_columns: Some(5),
             file_size_bytes: Some(48_000),
@@ -182,6 +196,8 @@ mod tests {
                 ("version".into(), AttributeValue::Int(2)),
             ]),
             format_specific: None,
+            preview: None,
+            checksum: None,
             extracted_at: Utc::now(),
         };
 
@@ -222,6 +238,7 @@ mod tests {
     fn empty_fields_omitted_in_json() {
         let meta = FileMetadata {
             format: FileFormat::Csv,
+            mime_type: None,
             num_rows: None,
             num_columns: None,
             file_size_bytes: None,
@@ -235,6 +252,8 @@ mod tests {
             columns: vec![],
             attributes: HashMap::new(),
             format_specific: None,
+            preview: None,
+            checksum: None,
             extracted_at: Utc::now(),
         };
 
@@ -255,6 +274,7 @@ mod tests {
 
         let mut meta = FileMetadata {
             format: FileFormat::Csv,
+            mime_type: None,
             num_rows: None,
             num_columns: None,
             file_size_bytes: None,
@@ -268,6 +288,8 @@ mod tests {
             columns: vec![],
             attributes: HashMap::new(),
             format_specific: None,
+            preview: None,
+            checksum: None,
             extracted_at: Utc::now(),
         };
 

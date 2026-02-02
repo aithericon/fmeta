@@ -103,6 +103,7 @@ impl MetadataExtractor for VideoExtractor {
 
         Ok(FileMetadata {
             format,
+            mime_type: None,
             num_rows: None,
             num_columns: None,
             file_size_bytes: file_size,
@@ -130,6 +131,8 @@ impl MetadataExtractor for VideoExtractor {
                 },
                 subtitle_tracks: None,
             })),
+            preview: None,
+            checksum: None,
             extracted_at: chrono::Utc::now(),
         })
     }

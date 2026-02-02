@@ -246,6 +246,100 @@ pub fn detect_format(path: &Path) -> Result<FileFormat, MetadataError> {
     detect_from_extension(path).ok_or_else(|| MetadataError::DetectionFailed(path.to_path_buf()))
 }
 
+/// Detect file format from raw bytes (magic bytes only, no extension fallback).
+///
+/// Applies the same magic-byte detection logic as [`detect_format`] but
+/// operates on a byte slice instead of a file path. Returns `None` if no
+/// known signature is found.
+pub fn detect_format_from_bytes(bytes: &[u8]) -> Option<FileFormat> {
+    if bytes.starts_with(b"PAR1") {
+        return Some(FileFormat::Parquet);
+    }
+    if bytes.len() >= 8 && bytes[..8] == [0x89, b'H', b'D', b'F', 0x0D, 0x0A, 0x1A, 0x0A] {
+        return Some(FileFormat::Hdf5);
+    }
+    if bytes.starts_with(b"CDF") {
+        return Some(FileFormat::NetCdf);
+    }
+    if bytes.starts_with(b"SIMPLE") {
+        return Some(FileFormat::Fits);
+    }
+    if bytes.starts_with(b"ARROW1") {
+        return Some(FileFormat::Arrow);
+    }
+    if bytes.len() >= 8 && bytes[..8] == [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A] {
+        return Some(FileFormat::Png);
+    }
+    if bytes.len() >= 3 && bytes[..3] == [0xFF, 0xD8, 0xFF] {
+        return Some(FileFormat::Jpeg);
+    }
+    if bytes.starts_with(b"GIF8") {
+        return Some(FileFormat::Gif);
+    }
+    if bytes.starts_with(b"BM") {
+        return Some(FileFormat::Bmp);
+    }
+    if bytes.len() >= 4
+        && ((bytes[0] == b'I' && bytes[1] == b'I' && bytes[2] == 42 && bytes[3] == 0)
+            || (bytes[0] == b'M' && bytes[1] == b'M' && bytes[2] == 0 && bytes[3] == 42))
+    {
+        return Some(FileFormat::Tiff);
+    }
+    if bytes.len() >= 12 && bytes[..4] == *b"RIFF" {
+        if bytes[8..12] == *b"WEBP" {
+            return Some(FileFormat::WebP);
+        }
+        if bytes[8..12] == *b"WAVE" {
+            return Some(FileFormat::Wav);
+        }
+        if bytes[8..12] == *b"AVI " {
+            return Some(FileFormat::Avi);
+        }
+    }
+    if bytes.len() >= 8 && bytes[4..8] == *b"ftyp" {
+        return Some(FileFormat::Mp4);
+    }
+    if bytes.len() >= 4 && bytes[..4] == [0x1A, 0x45, 0xDF, 0xA3] {
+        return Some(FileFormat::Mkv);
+    }
+    if bytes.starts_with(b"fLaC") {
+        return Some(FileFormat::Flac);
+    }
+    if bytes.starts_with(b"OggS") {
+        return Some(FileFormat::Ogg);
+    }
+    if bytes.starts_with(b"ID3")
+        || (bytes.len() >= 2 && bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0)
+    {
+        return Some(FileFormat::Mp3);
+    }
+    if bytes.len() >= 4 && bytes[..4] == [0x50, 0x4B, 0x03, 0x04] {
+        return Some(FileFormat::Zip);
+    }
+    if bytes.len() >= 6 && bytes[..6] == [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C] {
+        return Some(FileFormat::SevenZip);
+    }
+    if bytes.len() >= 6 && bytes[..6] == [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07] {
+        return Some(FileFormat::Rar);
+    }
+    if bytes.len() >= 2 && bytes[..2] == [0x1F, 0x8B] {
+        return Some(FileFormat::Gzip);
+    }
+    if bytes.len() >= 6 && bytes[..6] == [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00] {
+        return Some(FileFormat::Xz);
+    }
+    if bytes.len() >= 4 && bytes[..4] == [0x28, 0xB5, 0x2F, 0xFD] {
+        return Some(FileFormat::Zstd);
+    }
+    if bytes.len() >= 3 && bytes[..3] == [0x42, 0x5A, 0x68] {
+        return Some(FileFormat::Bzip2);
+    }
+    if bytes.len() >= 262 && bytes[257..262] == *b"ustar" {
+        return Some(FileFormat::Tar);
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

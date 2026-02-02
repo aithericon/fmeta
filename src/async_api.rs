@@ -39,3 +39,21 @@ pub async fn extract_all_async(
             source: std::io::Error::other(e.to_string()),
         })?
 }
+
+/// Async version of [`crate::extract_all_parallel`].
+///
+/// Requires both the `rayon` and `tokio` features. Spawns the rayon-based
+/// parallel extraction on Tokio's blocking thread pool.
+#[cfg(feature = "rayon")]
+pub async fn extract_all_parallel_async(
+    dir: &Path,
+    options: ExtractAllOptions,
+) -> Result<Vec<FileResult>, MetadataError> {
+    let dir: PathBuf = dir.to_path_buf();
+    tokio::task::spawn_blocking(move || crate::extract_all_parallel(&dir, &options))
+        .await
+        .map_err(|e| MetadataError::Io {
+            path: PathBuf::new(),
+            source: std::io::Error::other(e.to_string()),
+        })?
+}
