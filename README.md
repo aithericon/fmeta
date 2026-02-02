@@ -14,6 +14,7 @@ use aithericon_file_metadata::extract_metadata;
 
 let meta = extract_metadata(Path::new("data.parquet"))?;
 println!("format: {:?}", meta.format);
+println!("mime: {:?}", meta.mime_type);
 println!("rows: {:?}", meta.num_rows);
 println!("columns: {:?}", meta.column_names);
 ```
@@ -26,7 +27,7 @@ Each backend is behind its own feature flag. Enable only what you need:
 |---------|-----------------|------------------|
 | `csv` | CSV, TSV | `csv` |
 | `json` | JSON, JSONL/NDJSON | _(none, uses serde_json)_ |
-| `parquet` | Apache Parquet | `parquet` |
+| `parquet` | Apache Parquet | `parquet`, `bytes` |
 | `image` | JPEG, PNG, GIF, BMP, TIFF, WebP | `imagesize`, `kamadak-exif` |
 | `audio` | MP3, FLAC, WAV, OGG, AAC | `symphonia` |
 | `video` | MP4, MKV, AVI, WebM | `symphonia` |
@@ -34,6 +35,11 @@ Each backend is behind its own feature flag. Enable only what you need:
 | `excel` | XLSX, XLS, XLSB, ODS | `calamine` |
 | `arrow` | Arrow IPC / Feather | `arrow-ipc`, `arrow-schema` |
 | `tokio` | Async wrappers | `tokio` |
+| `checksum-sha256` | SHA-256 file checksums | `sha2` |
+| `checksum-blake3` | BLAKE3 file checksums | `blake3` |
+| `checksum` | Alias for `checksum-sha256` | |
+| `rayon` | Parallel batch extraction | `rayon` |
+| `cli` | `fmeta` CLI binary | `clap` + all backends + checksum |
 | `all-backends` | All format backends (not tokio) | _(all of the above)_ |
 
 ## Supported formats
@@ -107,6 +113,7 @@ All backends produce a unified `FileMetadata` struct. Top-level scalar fields ar
 ```rust
 pub struct FileMetadata {
     pub format: FileFormat,             // Detected file format
+    pub mime_type: Option<String>,      // MIME type (e.g. "text/csv")
 
     // Promoted scalars (JSONB-indexable)
     pub num_rows: Option<u64>,          // Row count (tabular/spreadsheet)
@@ -133,11 +140,19 @@ pub struct FileMetadata {
     // Format-specific details (tagged enum)
     pub format_specific: Option<FormatMetadata>,
 
+    // Content preview (tabular formats only)
+    pub preview: Option<ContentPreview>,
+
+    // File integrity
+    pub checksum: Option<ChecksumInfo>,
+
     pub extracted_at: DateTime<Utc>,
 }
 ```
 
 Filesystem fields (`file_name`, `modified_at`, `created_at`, `readonly`, `unix_mode`) are populated automatically by `extract_metadata()`. When using a backend's `MetadataExtractor::extract()` directly, call `meta.populate_fs_metadata(path)` on the result.
+
+`mime_type` is set automatically by `extract_metadata()` based on the detected format.
 
 ### `ColumnInfo`
 
@@ -297,6 +312,77 @@ Top-level `num_rows`/`num_columns`/`column_names`/`columns` are populated from t
 }
 ```
 
+## Content preview
+
+`extract_metadata_with_preview` extracts metadata and includes the first N rows for tabular formats (CSV, JSON, Parquet, Excel, Arrow):
+
+```rust
+use aithericon_file_metadata::{extract_metadata_with_preview, PreviewOptions};
+
+let meta = extract_metadata_with_preview(
+    Path::new("data.csv"),
+    &PreviewOptions::new().with_max_rows(5),
+)?;
+
+if let Some(preview) = &meta.preview {
+    println!("columns: {:?}", preview.columns);
+    println!("rows: {} of {:?}", preview.preview_row_count, preview.total_row_count);
+    for row in &preview.rows {
+        println!("  {:?}", row);
+    }
+}
+```
+
+Non-tabular formats (images, audio, video, archives) return `preview: None`.
+
+## Schema comparison
+
+`diff_schema` compares two `FileMetadata` values and reports structural changes:
+
+```rust
+use aithericon_file_metadata::{diff_schema, extract_metadata};
+
+let old = extract_metadata(Path::new("data_v1.csv"))?;
+let new = extract_metadata(Path::new("data_v2.csv"))?;
+let diff = diff_schema(&old, &new);
+
+if diff.is_identical {
+    println!("Schemas match");
+} else {
+    for col_diff in &diff.column_diffs {
+        println!("{}: {:?}", col_diff.column_name, col_diff.changes);
+    }
+    if let Some((old_rows, new_rows)) = diff.row_count_change {
+        println!("Row count: {old_rows} -> {new_rows}");
+    }
+}
+```
+
+Detected change types: `Added`, `Removed`, `TypeChanged`, `NullabilityChanged`.
+
+## Checksums
+
+Compute SHA-256 or BLAKE3 file checksums (feature-gated):
+
+```rust
+use aithericon_file_metadata::{compute_checksum, ChecksumAlgorithm};
+
+let info = compute_checksum(Path::new("data.csv"), ChecksumAlgorithm::Sha256)?;
+println!("{}: {}", info.algorithm, info.digest); // "sha256: a948904f..."
+```
+
+Checksums are not auto-populated in `FileMetadata`. To include checksums in batch extraction:
+
+```rust
+use aithericon_file_metadata::{extract_all, ExtractAllOptions, ChecksumAlgorithm};
+
+let results = extract_all(
+    Path::new("./data"),
+    &ExtractAllOptions::new().with_checksum(ChecksumAlgorithm::Sha256),
+)?;
+// Each FileResult.result.checksum is now populated
+```
+
 ## Format detection
 
 `detect_format(path)` uses a two-phase strategy:
@@ -304,7 +390,7 @@ Top-level `num_rows`/`num_columns`/`column_names`/`columns` are populated from t
 1. **Magic bytes** -- reads the first 264 bytes and matches binary signatures. Shared containers are disambiguated by extension (ZIP vs XLSX/ODS, EBML vs MKV/WebM, ftyp vs MP4/M4A, OLE2 vs XLS).
 2. **Extension fallback** -- if no magic bytes match, the file extension determines the format.
 
-You can also call `detect_from_extension(path)` directly for extension-only detection.
+You can also call `detect_from_extension(path)` directly for extension-only detection, or `detect_format_from_bytes(bytes)` for magic-byte detection from an in-memory buffer.
 
 ## Batch extraction
 
@@ -333,6 +419,39 @@ for file_result in &results {
 - Per-file errors are captured in `FileResult.result` without stopping the walk
 - Unreadable directories are silently skipped
 
+### Parallel extraction
+
+With the `rayon` feature, `extract_all_parallel` processes files concurrently:
+
+```rust
+use aithericon_file_metadata::{extract_all_parallel, ExtractAllOptions};
+
+let results = extract_all_parallel(Path::new("./data"), &ExtractAllOptions::default())?;
+```
+
+Results are sorted by path for deterministic output regardless of processing order. Same API as `extract_all`.
+
+## Reader API
+
+`extract_metadata_from_reader` extracts metadata from any `Read + Seek` source (in-memory buffers, network streams, etc.) without requiring a file path:
+
+```rust
+use aithericon_file_metadata::{extract_metadata_from_reader, FormatHint, FileFormat};
+use std::io::Cursor;
+
+let data = b"id,name\n1,alice\n2,bob\n";
+let cursor = Cursor::new(data.to_vec());
+
+let meta = extract_metadata_from_reader(
+    cursor,
+    &FormatHint::new().with_format(FileFormat::Csv),
+)?;
+```
+
+Format is resolved from (in priority order): explicit `hint.format`, magic bytes from the reader, `hint.extension` or extension from `hint.file_name`.
+
+Supported formats: CSV, JSON, Arrow IPC, ZIP, Parquet. Image, audio, video, and Excel require file paths.
+
 ## Async API
 
 With the `tokio` feature, async wrappers offload blocking I/O to Tokio's blocking thread pool:
@@ -342,6 +461,33 @@ use aithericon_file_metadata::{extract_metadata_async, extract_all_async, Extrac
 
 let meta = extract_metadata_async(Path::new("data.csv")).await?;
 let results = extract_all_async(Path::new("./data"), ExtractAllOptions::default()).await?;
+```
+
+With both `tokio` and `rayon`, `extract_all_parallel_async` runs parallel extraction on the blocking pool.
+
+## CLI
+
+The `fmeta` binary provides command-line access to all extraction features. Build with the `cli` feature:
+
+```bash
+cargo install aithericon-file-metadata --features cli
+```
+
+```bash
+# Single file, pretty JSON
+fmeta --pretty data.csv
+
+# Directory, recursive
+fmeta -r --pretty ./data/
+
+# With checksum and preview
+fmeta --pretty --checksum sha256 --preview 5 data.parquet
+
+# Compact JSONL output
+fmeta --compact -r ./data/
+
+# Control recursion depth, include hidden files
+fmeta -r --max-depth 2 --include-hidden ./data/
 ```
 
 ## PostgreSQL JSONB integration
@@ -367,30 +513,43 @@ WHERE metadata->'format_specific'->>'format' = 'Parquet';
 SELECT * FROM files
 WHERE metadata->'format_specific'->>'format' = 'Spreadsheet'
   AND (metadata->'format_specific'->'details'->>'num_sheets')::int > 1;
+
+-- Filter by MIME type
+SELECT * FROM files
+WHERE metadata->>'mime_type' = 'text/csv';
+
+-- Verify file integrity
+SELECT * FROM files
+WHERE metadata->'checksum'->>'digest' = 'a948904f...';
 ```
 
 ## Architecture
 
 ```
 src/
-  lib.rs          -- Public API: extract_metadata, extract_all, re-exports
-  async_api.rs    -- Async wrappers (tokio feature)
-  types.rs        -- FileMetadata, ColumnInfo, Dimension, AttributeValue
-  format.rs       -- FileFormat enum, FormatMetadata variants, format-specific structs
-  data_type.rs    -- DataType enum (Arrow-aligned type system)
-  detect.rs       -- Magic bytes + extension-based format detection
-  error.rs        -- MetadataError (FileNotFound, Io, UnsupportedFormat, ParseError)
-  extractor.rs    -- MetadataExtractor trait
+  lib.rs               -- Public API: extract_metadata, extract_all, re-exports
+  async_api.rs         -- Async wrappers (tokio feature)
+  types.rs             -- FileMetadata, ColumnInfo, Dimension, AttributeValue
+  format.rs            -- FileFormat enum, FormatMetadata variants, mime_type()
+  data_type.rs         -- DataType enum (Arrow-aligned type system)
+  detect.rs            -- Magic bytes + extension-based format detection
+  error.rs             -- MetadataError (FileNotFound, Io, UnsupportedFormat, ParseError)
+  extractor.rs         -- MetadataExtractor trait
+  checksum.rs          -- ChecksumAlgorithm, ChecksumInfo, compute_checksum
+  diff.rs              -- SchemaDiff, ColumnDiff, ColumnChange, diff_schema
+  preview.rs           -- ContentPreview, PreviewOptions, per-format preview extraction
+  reader_extractor.rs  -- FormatHint, extract_metadata_from_reader (Read+Seek API)
+  bin/fmeta.rs         -- CLI binary (cli feature)
   backends/
-    csv.rs        -- CsvExtractor
-    json.rs       -- JsonExtractor
-    parquet.rs    -- ParquetExtractor
-    arrow.rs      -- ArrowExtractor
-    image.rs      -- ImageExtractor
-    audio.rs      -- AudioExtractor
-    video.rs      -- VideoExtractor
-    zip.rs        -- ZipExtractor
-    excel.rs      -- ExcelExtractor
+    csv.rs             -- CsvExtractor
+    json.rs            -- JsonExtractor
+    parquet.rs         -- ParquetExtractor
+    arrow.rs           -- ArrowExtractor
+    image.rs           -- ImageExtractor
+    audio.rs           -- AudioExtractor
+    video.rs           -- VideoExtractor
+    zip.rs             -- ZipExtractor
+    excel.rs           -- ExcelExtractor
 ```
 
 ## License
