@@ -37,6 +37,15 @@ pub enum FileFormat {
     Mkv,
     Avi,
     WebM,
+    // Archive / compression
+    Zip,
+    Tar,
+    Gzip,
+    Bzip2,
+    Xz,
+    Zstd,
+    SevenZip,
+    Rar,
     /// Format we can identify by name but don't have a typed variant for.
     Unknown(String),
 }
@@ -64,6 +73,8 @@ pub enum FormatMetadata {
     Image(ImageMetadata),
     Audio(AudioMetadata),
     Video(VideoMetadata),
+    // Archive
+    Archive(ArchiveMetadata),
 }
 
 // ============================================================================
@@ -267,6 +278,64 @@ pub struct VideoMetadata {
     pub subtitle_tracks: Option<u32>,
 }
 
+// ============================================================================
+// Archive / compression formats
+// ============================================================================
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ArchiveMetadata {
+    /// Number of entries (files + directories) in the archive.
+    /// Reports the true total even if the entries list is truncated.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub num_entries: Option<u64>,
+    /// Total uncompressed size of all entries in bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_uncompressed_size: Option<u64>,
+    /// Total compressed size of all entries in bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_compressed_size: Option<u64>,
+    /// Primary compression method (e.g., "deflate", "stored", "lzma", "zstd").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compression: Option<String>,
+    /// Whether any entries are encrypted.
+    #[serde(default)]
+    pub encrypted: bool,
+    /// Archive-level comment.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
+    /// Shallow catalog of archive entries.
+    /// May be truncated for very large archives (see `num_entries` for true total).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entries: Vec<ArchiveEntry>,
+}
+
+/// A single entry in an archive's shallow catalog.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ArchiveEntry {
+    /// Path relative to the archive root.
+    pub path: String,
+    /// Uncompressed size in bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uncompressed_size: Option<u64>,
+    /// Compressed size in bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compressed_size: Option<u64>,
+    /// Compression method for this entry (e.g., "deflate", "stored").
+    pub compression: String,
+    /// Whether this entry is a directory.
+    #[serde(default)]
+    pub is_dir: bool,
+    /// Detected file format from the entry's extension.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format: Option<FileFormat>,
+    /// Last modification timestamp (treated as UTC).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub modified_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// Whether this entry is encrypted.
+    #[serde(default)]
+    pub encrypted: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -344,6 +413,44 @@ mod tests {
     }
 
     #[test]
+    fn archive_metadata_round_trip() {
+        let archive = FormatMetadata::Archive(ArchiveMetadata {
+            num_entries: Some(42),
+            total_uncompressed_size: Some(1024 * 1024 * 50),
+            total_compressed_size: Some(1024 * 1024 * 20),
+            compression: Some("deflate".into()),
+            encrypted: false,
+            comment: Some("test archive".into()),
+            entries: vec![
+                ArchiveEntry {
+                    path: "data/report.csv".into(),
+                    uncompressed_size: Some(1024),
+                    compressed_size: Some(512),
+                    compression: "deflate".into(),
+                    is_dir: false,
+                    format: Some(FileFormat::Csv),
+                    modified_at: None,
+                    encrypted: false,
+                },
+                ArchiveEntry {
+                    path: "data/".into(),
+                    uncompressed_size: None,
+                    compressed_size: None,
+                    compression: "stored".into(),
+                    is_dir: true,
+                    format: None,
+                    modified_at: None,
+                    encrypted: false,
+                },
+            ],
+        });
+
+        let json = serde_json::to_string(&archive).unwrap();
+        let back: FormatMetadata = serde_json::from_str(&json).unwrap();
+        assert_eq!(archive, back);
+    }
+
+    #[test]
     fn file_format_round_trip() {
         for fmt in [
             FileFormat::Csv,
@@ -352,6 +459,10 @@ mod tests {
             FileFormat::Jpeg,
             FileFormat::Mp3,
             FileFormat::Mp4,
+            FileFormat::Zip,
+            FileFormat::Tar,
+            FileFormat::Gzip,
+            FileFormat::SevenZip,
             FileFormat::Unknown("custom".into()),
         ] {
             let json = serde_json::to_string(&fmt).unwrap();

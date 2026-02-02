@@ -9,3 +9,15 @@ pub mod parquet;
 
 #[cfg(feature = "image")]
 pub mod image;
+
+#[cfg(any(feature = "audio", feature = "video"))]
+pub(crate) mod media_common;
+
+#[cfg(feature = "audio")]
+pub mod audio;
+
+#[cfg(feature = "video")]
+pub mod video;
+
+#[cfg(feature = "zip")]
+pub mod zip;

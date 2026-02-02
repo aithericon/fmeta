@@ -13,6 +13,8 @@
 //! - `json` — JSON/JSONL schema inference
 //! - `parquet` — Parquet footer metadata extraction
 //! - `image` — Image dimensions + EXIF metadata
+//! - `audio` — Audio metadata (MP3, FLAC, WAV, OGG, AAC) via symphonia
+//! - `video` — Video container metadata (MP4, MKV, WebM) via symphonia
 //! - `all-backends` — All available backends
 
 pub mod data_type;
@@ -44,6 +46,15 @@ pub use backends::parquet::ParquetExtractor;
 #[cfg(feature = "image")]
 pub use backends::image::ImageExtractor;
 
+#[cfg(feature = "audio")]
+pub use backends::audio::AudioExtractor;
+
+#[cfg(feature = "video")]
+pub use backends::video::VideoExtractor;
+
+#[cfg(feature = "zip")]
+pub use backends::zip::ZipExtractor;
+
 /// Convenience function: detect format from path and extract metadata.
 ///
 /// Returns `Err(MetadataError::UnsupportedFormat)` if no backend is available
@@ -64,6 +75,18 @@ pub fn extract_metadata(path: &std::path::Path) -> Result<FileMetadata, Metadata
         | FileFormat::Bmp
         | FileFormat::Tiff
         | FileFormat::WebP => ImageExtractor::new().extract(path),
+        #[cfg(feature = "audio")]
+        FileFormat::Mp3
+        | FileFormat::Flac
+        | FileFormat::Wav
+        | FileFormat::Ogg
+        | FileFormat::Aac => AudioExtractor::new().extract(path),
+        #[cfg(feature = "video")]
+        FileFormat::Mp4 | FileFormat::Mkv | FileFormat::Avi | FileFormat::WebM => {
+            VideoExtractor::new().extract(path)
+        }
+        #[cfg(feature = "zip")]
+        FileFormat::Zip => ZipExtractor::new().extract(path),
         other => Err(MetadataError::UnsupportedFormat(format!("{other:?}"))),
     }
 }
