@@ -37,7 +37,7 @@ Each backend is behind its own feature flag. Enable only what you need:
 | `netcdf` | NetCDF, HDF5 | `netcdf` (requires system libnetcdf/libhdf5) |
 | `zarr` | Zarr V2/V3 stores | `zarrs` (pure Rust) |
 | `vtk` | VTK legacy + XML mesh files | `vtkio` (pure Rust) |
-| `classify` | PII column classification | `regex` |
+| `classify` | PII column classification + semantic/domain classification | `regex` |
 | `tokio` | Async wrappers | `tokio` |
 | `checksum-sha256` | SHA-256 file checksums | `sha2` |
 | `checksum-blake3` | BLAKE3 file checksums | `blake3` |
@@ -84,6 +84,12 @@ Each backend is behind its own feature flag. Enable only what you need:
 | VTK StructuredGrid | `.vts` | `<VTKFile type="StructuredGrid">` | `vtk` | `VtkExtractor` |
 | VTK RectilinearGrid | `.vtr` | `<VTKFile type="RectilinearGrid">` | `vtk` | `VtkExtractor` |
 | VTK ImageData | `.vti` | `<VTKFile type="ImageData">` | `vtk` | `VtkExtractor` |
+
+### Astronomical
+
+| Format | Extensions | Magic bytes | Feature | Extractor |
+|--------|-----------|-------------|---------|-----------|
+| FITS | `.fits`, `.fit`, `.fts` | `SIMPLE` prefix | _(detection only)_ | _(none yet)_ |
 
 ### Image
 
@@ -198,7 +204,7 @@ pub struct ColumnInfo {
     pub nullable: bool,
     pub metadata: HashMap<String, AttributeValue>,
     pub statistics: Option<ColumnStatistics>,    // Populated by compute_statistics()
-    pub classifications: Vec<ClassificationTag>, // Populated by classify_columns()
+    pub classifications: Vec<ClassificationTag>, // Populated by classify_columns() and/or classify_semantic()
 }
 ```
 
@@ -289,6 +295,42 @@ Top-level `num_rows`/`num_columns`/`column_names`/`columns` are populated from t
 ```
 
 Dimensions are promoted to top-level `dimensions`. Variables become `columns` with NetCDF dtype mapped to `DataType`. Root-level attributes are extracted to `attributes`.
+
+#### `Hdf5`
+
+```json
+{
+  "groups": [
+    {
+      "path": "/",
+      "datasets": ["temperature", "pressure"],
+      "attributes": [["conventions", "CF-1.8"]]
+    },
+    {
+      "path": "/measurements",
+      "datasets": ["voltage", "current"],
+      "attributes": []
+    }
+  ]
+}
+```
+
+Opened through `libnetcdf`'s NC4 driver. Hierarchical group structure, dataset names, and group-level attributes are extracted. Datasets become `columns` with HDF5 dtype mapped to `DataType`. Dimensions are derived from the first dataset's shape.
+
+#### `Fits`
+
+```json
+{
+  "num_hdus": 3,
+  "primary_bitpix": -32,
+  "header_cards": [
+    { "keyword": "SIMPLE", "value": "T", "comment": "Standard FITS" },
+    { "keyword": "NAXIS", "value": "2", "comment": "Number of axes" }
+  ]
+}
+```
+
+FITS format is detected via magic bytes (`SIMPLE` prefix) and extensions (`.fits`, `.fit`, `.fts`). Metadata types are defined but no extractor backend is implemented yet.
 
 #### `Zarr`
 
@@ -694,6 +736,17 @@ for file_result in &results {
 - Per-file errors are captured in `FileResult.result` without stopping the walk
 - Unreadable directories are silently skipped
 
+### Path collection
+
+`collect_paths` returns the list of files that `extract_all` would process, without extracting metadata. Useful for previewing or filtering before extraction:
+
+```rust
+use aithericon_file_metadata::{collect_paths, ExtractAllOptions};
+
+let paths = collect_paths(Path::new("./data"), &ExtractAllOptions::new().with_max_depth(2))?;
+println!("found {} files", paths.len());
+```
+
 ### Parallel extraction
 
 With the `rayon` feature, `extract_all_parallel` processes files concurrently:
@@ -760,6 +813,15 @@ fmeta --pretty --checksum sha256 --preview 5 data.parquet
 
 # Compact JSONL output
 fmeta --compact -r ./data/
+
+# Column statistics for tabular formats
+fmeta --pretty --statistics data.csv
+
+# PII/pattern classification
+fmeta --pretty --classify data.csv
+
+# Find duplicate files (requires --checksum and -r)
+fmeta -r --checksum sha256 --find-duplicates ./data/
 
 # Control recursion depth, include hidden files
 fmeta -r --max-depth 2 --include-hidden ./data/
@@ -854,6 +916,7 @@ src/
   reader_extractor.rs  -- FormatHint, extract_metadata_from_reader (Read+Seek API)
   bin/fmeta.rs         -- CLI binary (cli feature)
   backends/
+    media_common.rs    -- Shared symphonia helpers for audio/video backends
     csv.rs             -- CsvExtractor
     json.rs            -- JsonExtractor
     parquet.rs         -- ParquetExtractor
