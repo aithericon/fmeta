@@ -183,6 +183,8 @@ impl MetadataExtractor for ZipExtractor {
             preview: None,
             encrypted: Some(any_encrypted),
             checksum: None,
+            schema_fingerprint: None,
+            data_quality: None,
             extracted_at: chrono::Utc::now(),
         })
     }

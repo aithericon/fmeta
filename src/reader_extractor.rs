@@ -237,6 +237,8 @@ fn extract_csv_from_reader<R: Read>(
         preview: None,
         encrypted: None,
         checksum: None,
+        schema_fingerprint: None,
+        data_quality: None,
         extracted_at: chrono::Utc::now(),
     })
 }
@@ -321,6 +323,8 @@ fn extract_json_from_reader<R: Read>(mut reader: R) -> Result<FileMetadata, Meta
         preview: None,
         encrypted: None,
         checksum: None,
+        schema_fingerprint: None,
+        data_quality: None,
         extracted_at: chrono::Utc::now(),
     })
 }
@@ -398,6 +402,8 @@ fn extract_arrow_from_reader<R: Read + Seek>(reader: R) -> Result<FileMetadata, 
         preview: None,
         encrypted: None,
         checksum: None,
+        schema_fingerprint: None,
+        data_quality: None,
         extracted_at: chrono::Utc::now(),
     })
 }
@@ -501,6 +507,8 @@ fn extract_zip_from_reader<R: Read + Seek>(reader: R) -> Result<FileMetadata, Me
         preview: None,
         encrypted: None,
         checksum: None,
+        schema_fingerprint: None,
+        data_quality: None,
         extracted_at: chrono::Utc::now(),
     })
 }
@@ -576,6 +584,8 @@ fn extract_parquet_from_reader<R: Read + Seek>(
         preview: None,
         encrypted: None,
         checksum: None,
+        schema_fingerprint: None,
+        data_quality: None,
         extracted_at: chrono::Utc::now(),
     })
 }

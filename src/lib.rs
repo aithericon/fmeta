@@ -25,8 +25,10 @@ pub mod diff;
 pub mod duplicates;
 pub mod error;
 pub mod extractor;
+pub mod fingerprint;
 pub mod format;
 pub mod preview;
+pub mod quality;
 pub mod reader_extractor;
 pub mod statistics;
 pub mod types;
@@ -37,8 +39,11 @@ pub mod backends;
 pub use checksum::{compute_checksum, ChecksumAlgorithm, ChecksumInfo};
 #[cfg(feature = "classify")]
 pub use classify::classify_columns;
+#[cfg(feature = "classify")]
+pub use classify::classify_semantic;
 pub use classify::{ClassificationOptions, ClassificationTag};
 pub use data_type::DataType;
+pub use fingerprint::{compute_schema_fingerprint, SchemaFingerprint};
 pub use detect::{detect_format, detect_format_from_bytes, detect_from_extension};
 pub use diff::{diff_schema, ColumnChange, ColumnDiff, SchemaDiff};
 pub use duplicates::{find_duplicates, DuplicateGroup};
@@ -46,6 +51,7 @@ pub use error::MetadataError;
 pub use extractor::MetadataExtractor;
 pub use format::*;
 pub use preview::{ContentPreview, PreviewOptions};
+pub use quality::{compute_quality, ColumnQuality, DataQualityReport};
 pub use reader_extractor::{extract_metadata_from_reader, FormatHint};
 pub use statistics::{compute_statistics, ColumnStatistics, StatisticsOptions, ValueCount};
 pub use types::*;
@@ -374,6 +380,21 @@ pub fn extract_metadata(path: &std::path::Path) -> Result<FileMetadata, Metadata
     }?;
     meta.mime_type = Some(meta.format.mime_type().to_string());
     meta.populate_fs_metadata(path);
+    fingerprint::compute_schema_fingerprint(&mut meta);
+    Ok(meta)
+}
+
+/// Extract metadata, compute column statistics, and derive quality scores.
+///
+/// Calls [`extract_metadata`], then [`compute_statistics`], then
+/// [`compute_quality`] to populate `data_quality` from the statistics.
+pub fn extract_metadata_with_quality(
+    path: &std::path::Path,
+    stats_options: &statistics::StatisticsOptions,
+) -> Result<FileMetadata, MetadataError> {
+    let mut meta = extract_metadata(path)?;
+    statistics::compute_statistics(path, &mut meta, stats_options)?;
+    quality::compute_quality(&mut meta);
     Ok(meta)
 }
 

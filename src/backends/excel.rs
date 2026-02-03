@@ -139,6 +139,8 @@ impl MetadataExtractor for ExcelExtractor {
                         preview: None,
                         encrypted: Some(true),
                         checksum: None,
+                        schema_fingerprint: None,
+                        data_quality: None,
                         extracted_at: chrono::Utc::now(),
                     });
                 }
@@ -299,6 +301,8 @@ impl MetadataExtractor for ExcelExtractor {
             preview: None,
             encrypted: Some(false),
             checksum: None,
+            schema_fingerprint: None,
+            data_quality: None,
             extracted_at: chrono::Utc::now(),
         })
     }

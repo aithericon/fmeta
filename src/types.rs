@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 use crate::checksum::ChecksumInfo;
 use crate::classify::ClassificationTag;
 use crate::data_type::DataType;
+use crate::fingerprint::SchemaFingerprint;
 use crate::format::{FileFormat, FormatMetadata};
 use crate::preview::ContentPreview;
+use crate::quality::DataQualityReport;
 use crate::statistics::ColumnStatistics;
 
 /// Top-level metadata extracted from a file.
@@ -93,6 +95,16 @@ pub struct FileMetadata {
     /// File checksum (not auto-populated; set via [`crate::checksum::compute_checksum`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checksum: Option<ChecksumInfo>,
+
+    /// Deterministic schema fingerprint for fast equality checks.
+    /// Auto-computed by [`crate::extract_metadata`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schema_fingerprint: Option<SchemaFingerprint>,
+
+    /// Aggregate data quality scores derived from column statistics.
+    /// Computed on demand via [`crate::quality::compute_quality`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data_quality: Option<DataQualityReport>,
 
     /// When the metadata was extracted.
     pub extracted_at: DateTime<Utc>,
@@ -217,6 +229,8 @@ mod tests {
             preview: None,
             encrypted: None,
             checksum: None,
+            schema_fingerprint: None,
+            data_quality: None,
             extracted_at: Utc::now(),
         };
 
@@ -274,6 +288,8 @@ mod tests {
             preview: None,
             encrypted: None,
             checksum: None,
+            schema_fingerprint: None,
+            data_quality: None,
             extracted_at: Utc::now(),
         };
 
@@ -311,6 +327,8 @@ mod tests {
             preview: None,
             encrypted: None,
             checksum: None,
+            schema_fingerprint: None,
+            data_quality: None,
             extracted_at: Utc::now(),
         };
 

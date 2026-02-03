@@ -1,7 +1,13 @@
-//! Content classification and PII detection for tabular columns.
+//! Content classification, PII detection, and semantic inference for tabular columns.
 //!
-//! Scans string-valued columns against built-in regex patterns to detect
-//! categories like email, phone, IP address, credit card, SSN, and URL.
+//! **Pattern-based** (`classify_columns`): scans string-valued columns against
+//! built-in regex patterns to detect categories like email, phone, IP address,
+//! credit card, SSN, URL, UUID, ISO dates, hex colors, semver, file paths,
+//! JSON strings, base64, MD5/SHA256 hashes, IPv6 addresses, and MAC addresses.
+//!
+//! **Heuristic-based** (`classify_semantic`): infers domain tags from column
+//! name, data type, and statistics (min/max range) without file I/O. Detects
+//! latitude, longitude, percentage, unix_timestamp, boolean_int, year, and age.
 //!
 //! Requires the `classify` feature (for the `regex` crate).
 
@@ -170,6 +176,57 @@ fn built_in_patterns() -> Vec<(String, regex::Regex)> {
                     "url".into(),
                     regex::Regex::new(r#"^https?://[^\s<>"{}|\\^\x60]+$"#).unwrap(),
                 ),
+                (
+                    "uuid".into(),
+                    regex::Regex::new(
+                        r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                    )
+                    .unwrap(),
+                ),
+                (
+                    "iso_date".into(),
+                    regex::Regex::new(r"^\d{4}-\d{2}-\d{2}$").unwrap(),
+                ),
+                (
+                    "iso_datetime".into(),
+                    regex::Regex::new(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}").unwrap(),
+                ),
+                (
+                    "hex_color".into(),
+                    regex::Regex::new(r"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$").unwrap(),
+                ),
+                (
+                    "semver".into(),
+                    regex::Regex::new(r"^\d+\.\d+\.\d+").unwrap(),
+                ),
+                (
+                    "file_path".into(),
+                    regex::Regex::new(r"^(/[^\x00]+)+$|^[A-Za-z]:\\").unwrap(),
+                ),
+                (
+                    "json_string".into(),
+                    regex::Regex::new(r"^\{.*\}$|^\[.*\]$").unwrap(),
+                ),
+                (
+                    "base64".into(),
+                    regex::Regex::new(r"^[A-Za-z0-9+/]{20,}={0,2}$").unwrap(),
+                ),
+                (
+                    "md5_hash".into(),
+                    regex::Regex::new(r"^[0-9a-fA-F]{32}$").unwrap(),
+                ),
+                (
+                    "sha256_hash".into(),
+                    regex::Regex::new(r"^[0-9a-fA-F]{64}$").unwrap(),
+                ),
+                (
+                    "ipv6_address".into(),
+                    regex::Regex::new(r"^([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}$").unwrap(),
+                ),
+                (
+                    "mac_address".into(),
+                    regex::Regex::new(r"^([0-9a-fA-F]{2}[:\-]){5}[0-9a-fA-F]{2}$").unwrap(),
+                ),
             ]
         })
         .clone()
@@ -335,4 +392,201 @@ fn read_excel_samples(
     }
 
     Ok(result)
+}
+
+// ============================================================================
+// Semantic / domain classification (heuristic, no file I/O)
+// ============================================================================
+
+#[cfg(feature = "classify")]
+enum SemanticType {
+    Float,
+    Int,
+}
+
+#[cfg(feature = "classify")]
+struct SemanticRule {
+    category: &'static str,
+    name_pattern: Option<regex::Regex>,
+    required_type: SemanticType,
+    range: Option<(f64, f64)>,
+}
+
+#[cfg(feature = "classify")]
+fn semantic_rules() -> &'static Vec<SemanticRule> {
+    use std::sync::OnceLock;
+
+    static RULES: OnceLock<Vec<SemanticRule>> = OnceLock::new();
+    RULES.get_or_init(|| {
+        vec![
+            SemanticRule {
+                category: "latitude",
+                name_pattern: Some(regex::Regex::new(r"(?i)^lat(itude)?$").unwrap()),
+                required_type: SemanticType::Float,
+                range: Some((-90.0, 90.0)),
+            },
+            SemanticRule {
+                category: "longitude",
+                name_pattern: Some(regex::Regex::new(r"(?i)^lon(g(itude)?)?$").unwrap()),
+                required_type: SemanticType::Float,
+                range: Some((-180.0, 180.0)),
+            },
+            SemanticRule {
+                category: "percentage",
+                name_pattern: Some(regex::Regex::new(r"(?i)(pct|percent|ratio|rate)").unwrap()),
+                required_type: SemanticType::Float,
+                range: Some((0.0, 100.0)),
+            },
+            SemanticRule {
+                category: "unix_timestamp",
+                name_pattern: Some(
+                    regex::Regex::new(r"(?i)(created|updated|modified)_at|timestamp").unwrap(),
+                ),
+                required_type: SemanticType::Int,
+                range: Some((0.0, 8_589_934_592.0)), // 2^33
+            },
+            SemanticRule {
+                category: "boolean_int",
+                name_pattern: Some(regex::Regex::new(r"(?i)^(is_|has_|flag)").unwrap()),
+                required_type: SemanticType::Int,
+                range: Some((0.0, 1.0)),
+            },
+            SemanticRule {
+                category: "year",
+                name_pattern: Some(regex::Regex::new(r"(?i)^year$").unwrap()),
+                required_type: SemanticType::Int,
+                range: Some((1900.0, 2100.0)),
+            },
+            SemanticRule {
+                category: "age",
+                name_pattern: Some(regex::Regex::new(r"(?i)^age$").unwrap()),
+                required_type: SemanticType::Int,
+                range: Some((0.0, 150.0)),
+            },
+        ]
+    })
+}
+
+#[cfg(feature = "classify")]
+fn parse_stat_value(v: &str) -> Option<f64> {
+    v.parse::<f64>().ok()
+}
+
+/// Classify columns using heuristic rules based on column name, data type, and
+/// statistics (min/max range).
+///
+/// No file I/O is performed — this derives semantic tags purely from the
+/// pre-populated metadata. Run [`compute_statistics`](crate::statistics::compute_statistics)
+/// first for range-based rules to fire at full confidence.
+///
+/// Confidence scoring:
+/// - Name + type + range all match → 0.9
+/// - Type + range match, no name match → 0.6
+/// - Name + type match, no statistics → 0.5
+///
+/// Respects `options.min_confidence` and `options.categories`.
+///
+/// Requires the `classify` feature.
+#[cfg(feature = "classify")]
+pub fn classify_semantic(
+    meta: &mut crate::types::FileMetadata,
+    options: &ClassificationOptions,
+) -> Result<(), crate::error::MetadataError> {
+    use crate::data_type::DataType;
+
+    let rules = semantic_rules();
+
+    for col in &mut meta.columns {
+        for rule in rules.iter() {
+            // Category filter
+            if let Some(ref cats) = options.categories {
+                if !cats.iter().any(|c| c == rule.category) {
+                    continue;
+                }
+            }
+
+            // Type compatibility
+            let type_matches = match rule.required_type {
+                SemanticType::Float => {
+                    matches!(col.data_type, DataType::Float32 | DataType::Float64)
+                }
+                SemanticType::Int => matches!(
+                    col.data_type,
+                    DataType::Int8
+                        | DataType::Int16
+                        | DataType::Int32
+                        | DataType::Int64
+                        | DataType::UInt8
+                        | DataType::UInt16
+                        | DataType::UInt32
+                        | DataType::UInt64
+                ),
+            };
+            if !type_matches {
+                continue;
+            }
+
+            // Name match
+            let name_matches = rule
+                .name_pattern
+                .as_ref()
+                .is_some_and(|p| p.is_match(&col.name));
+
+            // Range match from statistics
+            let has_range_stats = col
+                .statistics
+                .as_ref()
+                .is_some_and(|s| s.min.is_some() && s.max.is_some());
+
+            let range_matches =
+                if let (Some((lo, hi)), Some(stats)) = (rule.range, col.statistics.as_ref()) {
+                    let min_ok = stats
+                        .min
+                        .as_deref()
+                        .and_then(parse_stat_value)
+                        .is_some_and(|v| v >= lo);
+                    let max_ok = stats
+                        .max
+                        .as_deref()
+                        .and_then(parse_stat_value)
+                        .is_some_and(|v| v <= hi);
+                    min_ok && max_ok
+                } else {
+                    false
+                };
+
+            // Confidence scoring
+            let confidence = if name_matches && range_matches {
+                0.9
+            } else if !name_matches && range_matches {
+                0.6
+            } else if name_matches && !has_range_stats {
+                0.5
+            } else {
+                continue;
+            };
+
+            if confidence < options.min_confidence {
+                continue;
+            }
+
+            // Skip if already tagged with this category
+            if col
+                .classifications
+                .iter()
+                .any(|t| t.category == rule.category)
+            {
+                continue;
+            }
+
+            col.classifications.push(ClassificationTag {
+                category: rule.category.to_string(),
+                confidence,
+                sample_count: 0,
+                match_count: 0,
+            });
+        }
+    }
+
+    Ok(())
 }

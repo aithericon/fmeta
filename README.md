@@ -173,6 +173,12 @@ pub struct FileMetadata {
     // File integrity
     pub checksum: Option<ChecksumInfo>,
 
+    // Schema fingerprint (auto-computed by extract_metadata)
+    pub schema_fingerprint: Option<SchemaFingerprint>,
+
+    // Data quality scores (computed via compute_quality after statistics)
+    pub data_quality: Option<DataQualityReport>,
+
     pub extracted_at: DateTime<Utc>,
 }
 ```
@@ -468,9 +474,43 @@ for col in &meta.columns {
 }
 ```
 
-Built-in detection categories: `email`, `phone`, `ip_address`, `credit_card`, `ssn`, `url`. Each tag includes `confidence` (match ratio over sampled rows), `sample_count`, and `match_count`.
+Built-in detection categories:
 
-`ClassificationOptions` controls behavior:
+| PII | Format patterns |
+|-----|-----------------|
+| `email`, `phone`, `ip_address`, `credit_card`, `ssn`, `url` | `uuid`, `iso_date`, `iso_datetime`, `hex_color`, `semver`, `file_path`, `json_string`, `base64`, `md5_hash`, `sha256_hash`, `ipv6_address`, `mac_address` |
+
+Each tag includes `confidence` (match ratio over sampled rows), `sample_count`, and `match_count`.
+
+### Semantic / domain classification
+
+`classify_semantic` infers domain tags from column name, data type, and statistics (min/max range) — no file I/O required:
+
+```rust
+use aithericon_file_metadata::{
+    classify_semantic, compute_statistics, extract_metadata,
+    ClassificationOptions, StatisticsOptions,
+};
+
+let mut meta = extract_metadata(Path::new("geo.csv"))?;
+compute_statistics(Path::new("geo.csv"), &mut meta, &StatisticsOptions::default())?;
+classify_semantic(&mut meta, &ClassificationOptions::default())?;
+
+for col in &meta.columns {
+    for tag in &col.classifications {
+        println!("{}: {} (confidence: {:.0}%)", col.name, tag.category, tag.confidence * 100.0);
+    }
+}
+```
+
+Detected semantic types: `latitude`, `longitude`, `percentage`, `unix_timestamp`, `boolean_int`, `year`, `age`.
+
+Confidence scoring:
+- Name + type + range all match → **0.9**
+- Type + range match, no name match → **0.6**
+- Name + type match, no statistics → **0.5**
+
+`ClassificationOptions` controls both pattern-based and semantic classification:
 
 ```rust
 pub struct ClassificationOptions {
@@ -499,6 +539,51 @@ for group in &dupes {
 ```
 
 Returns `Vec<DuplicateGroup>`, each containing the shared digest, algorithm, file paths (always >= 2), and file size.
+
+## Schema fingerprinting
+
+Every call to `extract_metadata()` auto-computes a deterministic schema fingerprint — a 16-char hex digest of the column schema (names, types, nullable flags). Two files with identical column definitions produce the same digest regardless of column order.
+
+```rust
+let meta = extract_metadata(Path::new("data.csv"))?;
+let fp = meta.schema_fingerprint.as_ref().unwrap();
+println!("{}", fp.digest); // e.g. "a1b2c3d4e5f67890"
+```
+
+Uses FNV-1a 64-bit hash on a canonical form: columns sorted alphabetically as `name:type:nullable`, joined by `|`. No external dependencies.
+
+```sql
+-- Find files with the same schema
+SELECT a.path, b.path
+FROM files a JOIN files b ON
+  a.metadata->'schema_fingerprint'->>'digest' = b.metadata->'schema_fingerprint'->>'digest'
+WHERE a.path < b.path;
+```
+
+## Data quality scores
+
+`compute_quality` derives per-column quality metrics from pre-computed statistics. No file I/O — it reads existing `ColumnStatistics` on the metadata.
+
+```rust
+use aithericon_file_metadata::{extract_metadata_with_quality, StatisticsOptions};
+
+let meta = extract_metadata_with_quality(Path::new("data.csv"), &StatisticsOptions::default())?;
+
+if let Some(quality) = &meta.data_quality {
+    println!("overall completeness: {:.0}%", quality.completeness * 100.0);
+    for col in &quality.column_scores {
+        println!("  {}: completeness={:.2}, distinctness={:.2}, score={:.2}",
+            col.column_name, col.completeness, col.distinctness, col.score);
+    }
+}
+```
+
+Metrics per column:
+- **completeness** — `1.0 - (null_count / row_count)`
+- **distinctness** — `distinct_count / non_null_count`
+- **score** — `(completeness + distinctness) / 2.0`
+
+The aggregate `completeness` on `DataQualityReport` is the mean across all scored columns.
 
 ## Content preview
 
@@ -726,6 +811,24 @@ WHERE metadata->>'mime_type' = 'text/csv';
 -- Verify file integrity
 SELECT * FROM files
 WHERE metadata->'checksum'->>'digest' = 'a948904f...';
+
+-- Find files with the same schema fingerprint
+SELECT a.path, b.path
+FROM files a JOIN files b ON
+  a.metadata->'schema_fingerprint'->>'digest' = b.metadata->'schema_fingerprint'->>'digest'
+WHERE a.path < b.path;
+
+-- Find files with low data quality
+SELECT path, (metadata->'data_quality'->>'completeness')::float AS completeness
+FROM files
+WHERE (metadata->'data_quality'->>'completeness')::float < 0.9;
+
+-- Find columns tagged as latitude/longitude
+SELECT f.path, c->>'name' AS column_name, tag->>'category' AS category
+FROM files f,
+     jsonb_array_elements(f.metadata->'columns') AS c,
+     jsonb_array_elements(c->'classifications') AS tag
+WHERE tag->>'category' IN ('latitude', 'longitude');
 ```
 
 ## Architecture
@@ -741,7 +844,9 @@ src/
   error.rs             -- MetadataError (FileNotFound, Io, UnsupportedFormat, ParseError)
   extractor.rs         -- MetadataExtractor trait
   statistics.rs        -- ColumnStatistics, compute_statistics (per-column stats)
-  classify.rs          -- ClassificationTag, classify_columns (PII detection, classify feature)
+  classify.rs          -- ClassificationTag, classify_columns, classify_semantic (classify feature)
+  fingerprint.rs       -- SchemaFingerprint, compute_schema_fingerprint (auto-computed, no deps)
+  quality.rs           -- DataQualityReport, ColumnQuality, compute_quality (no deps)
   duplicates.rs        -- DuplicateGroup, find_duplicates (checksum-based dedup)
   checksum.rs          -- ChecksumAlgorithm, ChecksumInfo, compute_checksum
   diff.rs              -- SchemaDiff, ColumnDiff, ColumnChange, diff_schema

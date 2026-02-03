@@ -146,6 +146,8 @@ mod tests {
             preview: None,
             encrypted: None,
             checksum: None,
+            schema_fingerprint: None,
+            data_quality: None,
             extracted_at: chrono::Utc::now(),
         }
     }

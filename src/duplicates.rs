@@ -99,6 +99,8 @@ mod tests {
                 algorithm: ChecksumAlgorithm::Sha256,
                 digest: d.to_string(),
             }),
+            schema_fingerprint: None,
+            data_quality: None,
             extracted_at: chrono::Utc::now(),
         };
         let _ = &mut meta;
