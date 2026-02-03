@@ -59,6 +59,15 @@ pub enum FileFormat {
     Zstd,
     SevenZip,
     Rar,
+    // Text / markup / configuration
+    Toml,
+    Yaml,
+    Markdown,
+    Xml,
+    Html,
+    Ini,
+    Env,
+    Txt,
     /// Format we can identify by name but don't have a typed variant for.
     Unknown(String),
 }
@@ -104,6 +113,14 @@ impl FileFormat {
             Self::Zstd => "application/zstd",
             Self::SevenZip => "application/x-7z-compressed",
             Self::Rar => "application/vnd.rar",
+            Self::Toml => "application/toml",
+            Self::Yaml => "application/yaml",
+            Self::Markdown => "text/markdown",
+            Self::Xml => "application/xml",
+            Self::Html => "text/html",
+            Self::Ini => "text/plain",
+            Self::Env => "text/plain",
+            Self::Txt => "text/plain",
             Self::Unknown(_) => "application/octet-stream",
         }
     }
@@ -138,6 +155,15 @@ pub enum FormatMetadata {
     Video(VideoMetadata),
     // Archive
     Archive(ArchiveMetadata),
+    // Text / markup / configuration
+    Toml(TomlMetadata),
+    Yaml(YamlMetadata),
+    Markdown(MarkdownMetadata),
+    Xml(XmlMetadata),
+    Html(HtmlMetadata),
+    Ini(IniMetadata),
+    Env(EnvMetadata),
+    Txt(TxtMetadata),
 }
 
 // ============================================================================
@@ -532,6 +558,143 @@ pub struct ArchiveEntry {
     /// Whether this entry is encrypted.
     #[serde(default)]
     pub encrypted: bool,
+}
+
+// ============================================================================
+// Text / markup / configuration formats
+// ============================================================================
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TomlMetadata {
+    /// Number of top-level tables (sections).
+    pub num_tables: usize,
+    /// Total number of key-value pairs.
+    pub num_keys: usize,
+    /// Maximum nesting depth.
+    pub max_depth: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct YamlMetadata {
+    /// Number of YAML documents in the file.
+    pub num_documents: usize,
+    /// Total number of top-level keys across all documents.
+    pub num_keys: usize,
+    /// Maximum nesting depth.
+    pub max_depth: usize,
+    /// Whether YAML anchors/aliases are used.
+    #[serde(default)]
+    pub has_anchors: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MarkdownMetadata {
+    /// Heading hierarchy.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub headings: Vec<MarkdownHeading>,
+    /// Word count (excluding code blocks).
+    pub word_count: usize,
+    /// Line count.
+    pub line_count: usize,
+    /// Number of code blocks.
+    pub code_blocks: usize,
+    /// Programming languages found in fenced code blocks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub code_languages: Vec<String>,
+    /// Number of links.
+    pub link_count: usize,
+    /// Number of images.
+    pub image_count: usize,
+    /// Whether YAML/TOML front matter is present.
+    #[serde(default)]
+    pub has_front_matter: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MarkdownHeading {
+    pub level: u8,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct XmlMetadata {
+    /// Root element name.
+    pub root_element: String,
+    /// Namespace declarations (prefix, URI).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub namespaces: Vec<(String, String)>,
+    /// Total number of elements.
+    pub num_elements: usize,
+    /// Total number of attributes across all elements.
+    pub num_attributes: usize,
+    /// Maximum depth of element nesting.
+    pub max_depth: usize,
+    /// Processing instructions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub processing_instructions: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HtmlMetadata {
+    /// Document title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Number of heading elements (h1-h6).
+    pub num_headings: usize,
+    /// Number of links.
+    pub num_links: usize,
+    /// Number of script tags.
+    pub num_scripts: usize,
+    /// Number of stylesheet links.
+    pub num_stylesheets: usize,
+    /// Number of images.
+    pub num_images: usize,
+    /// Number of forms.
+    pub num_forms: usize,
+    /// Number of tables.
+    pub num_tables: usize,
+    /// Meta tags as (name/property, content) pairs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub meta_tags: Vec<(String, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct IniMetadata {
+    /// Number of sections.
+    pub num_sections: usize,
+    /// Section names in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub section_names: Vec<String>,
+    /// Total number of key-value pairs.
+    pub num_keys: usize,
+    /// Number of comment lines.
+    pub num_comments: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EnvMetadata {
+    /// Number of environment variables defined.
+    pub num_variables: usize,
+    /// Number of comment lines.
+    pub num_comments: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TxtMetadata {
+    /// Number of lines.
+    pub line_count: usize,
+    /// Number of whitespace-delimited words.
+    pub word_count: usize,
+    /// Number of characters (Unicode scalar values).
+    pub char_count: usize,
+    /// Length of the longest line in characters.
+    pub max_line_length: usize,
+    /// Average line length in characters.
+    pub avg_line_length: f64,
+    /// Whether the file starts with a UTF-8 BOM.
+    pub has_bom: bool,
+    /// Whether the file contains non-ASCII bytes.
+    pub non_ascii: bool,
 }
 
 #[cfg(test)]

@@ -36,3 +36,27 @@ pub mod zarr;
 
 #[cfg(feature = "vtk")]
 pub mod vtk;
+
+#[cfg(feature = "toml")]
+pub mod toml;
+
+#[cfg(feature = "yaml")]
+pub mod yaml;
+
+#[cfg(feature = "markdown")]
+pub mod markdown;
+
+#[cfg(feature = "xml")]
+pub mod xml;
+
+#[cfg(feature = "html")]
+pub mod html;
+
+#[cfg(feature = "ini")]
+pub mod ini;
+
+#[cfg(feature = "env")]
+pub mod env;
+
+#[cfg(feature = "txt")]
+pub mod txt;

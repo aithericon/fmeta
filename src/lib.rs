@@ -92,6 +92,30 @@ pub use backends::zarr::ZarrExtractor;
 #[cfg(feature = "vtk")]
 pub use backends::vtk::VtkExtractor;
 
+#[cfg(feature = "toml")]
+pub use backends::toml::TomlExtractor;
+
+#[cfg(feature = "yaml")]
+pub use backends::yaml::YamlExtractor;
+
+#[cfg(feature = "markdown")]
+pub use backends::markdown::MarkdownExtractor;
+
+#[cfg(feature = "xml")]
+pub use backends::xml::XmlExtractor;
+
+#[cfg(feature = "html")]
+pub use backends::html::HtmlExtractor;
+
+#[cfg(feature = "ini")]
+pub use backends::ini::IniExtractor;
+
+#[cfg(feature = "env")]
+pub use backends::env::EnvExtractor;
+
+#[cfg(feature = "txt")]
+pub use backends::txt::TxtExtractor;
+
 #[cfg(feature = "tokio")]
 pub mod async_api;
 
@@ -376,6 +400,22 @@ pub fn extract_metadata(path: &std::path::Path) -> Result<FileMetadata, Metadata
         | FileFormat::Vts
         | FileFormat::Vtr
         | FileFormat::Vti => VtkExtractor::new().extract(path),
+        #[cfg(feature = "toml")]
+        FileFormat::Toml => TomlExtractor::new().extract(path),
+        #[cfg(feature = "yaml")]
+        FileFormat::Yaml => YamlExtractor::new().extract(path),
+        #[cfg(feature = "markdown")]
+        FileFormat::Markdown => MarkdownExtractor::new().extract(path),
+        #[cfg(feature = "xml")]
+        FileFormat::Xml => XmlExtractor::new().extract(path),
+        #[cfg(feature = "html")]
+        FileFormat::Html => HtmlExtractor::new().extract(path),
+        #[cfg(feature = "ini")]
+        FileFormat::Ini => IniExtractor::new().extract(path),
+        #[cfg(feature = "env")]
+        FileFormat::Env => EnvExtractor::new().extract(path),
+        #[cfg(feature = "txt")]
+        FileFormat::Txt => TxtExtractor::new().extract(path),
         other => Err(MetadataError::UnsupportedFormat(format!("{other:?}"))),
     }?;
     meta.mime_type = Some(meta.format.mime_type().to_string());

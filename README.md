@@ -37,6 +37,15 @@ Each backend is behind its own feature flag. Enable only what you need:
 | `netcdf` | NetCDF, HDF5 | `netcdf` (requires system libnetcdf/libhdf5) |
 | `zarr` | Zarr V2/V3 stores | `zarrs` (pure Rust) |
 | `vtk` | VTK legacy + XML mesh files | `vtkio` (pure Rust) |
+| `toml` | TOML config files | `toml` (pure Rust) |
+| `yaml` | YAML documents | `serde_yaml` |
+| `markdown` | Markdown documents | `pulldown-cmark` |
+| `xml` | XML documents | `quick-xml` (pure Rust) |
+| `html` | HTML documents | `scraper` |
+| `ini` | INI config files | _(none)_ |
+| `env` | .env files | _(none)_ |
+| `config` | All config backends (toml, yaml, ini, env) | |
+| `markup` | All markup backends (markdown, xml, html) | |
 | `classify` | PII column classification + semantic/domain classification | `regex` |
 | `tokio` | Async wrappers | `tokio` |
 | `checksum-sha256` | SHA-256 file checksums | `sha2` |
@@ -84,6 +93,23 @@ Each backend is behind its own feature flag. Enable only what you need:
 | VTK StructuredGrid | `.vts` | `<VTKFile type="StructuredGrid">` | `vtk` | `VtkExtractor` |
 | VTK RectilinearGrid | `.vtr` | `<VTKFile type="RectilinearGrid">` | `vtk` | `VtkExtractor` |
 | VTK ImageData | `.vti` | `<VTKFile type="ImageData">` | `vtk` | `VtkExtractor` |
+
+### Text & configuration
+
+| Format | Extensions | Magic bytes | Feature | Extractor |
+|--------|-----------|-------------|---------|-----------|
+| TOML | `.toml` | _(extension only)_ | `toml` | `TomlExtractor` |
+| YAML | `.yaml`, `.yml` | _(extension only)_ | `yaml` | `YamlExtractor` |
+| INI | `.ini` | _(extension only)_ | `ini` | `IniExtractor` |
+| Env | `.env` | _(extension only)_ | `env` | `EnvExtractor` |
+
+### Markup
+
+| Format | Extensions | Magic bytes | Feature | Extractor |
+|--------|-----------|-------------|---------|-----------|
+| Markdown | `.md`, `.markdown` | _(extension only)_ | `markdown` | `MarkdownExtractor` |
+| XML | `.xml`, `.xsl`, `.xsd`, `.svg` | `<?xml` | `xml` | `XmlExtractor` |
+| HTML | `.html`, `.htm`, `.xhtml` | `<!DOCTYPE html`, `<html` | `html` | `HtmlExtractor` |
 
 ### Astronomical
 
@@ -429,6 +455,111 @@ Data arrays become `columns` with prefixed names (`point:pressure`, `cell:temper
   "subtitle_tracks": 3
 }
 ```
+
+#### `Toml`
+
+```json
+{
+  "num_tables": 3,
+  "num_keys": 12,
+  "max_depth": 2
+}
+```
+
+Top-level keys become `columns` with inferred types (Int64, Float64, Boolean, String, List, Struct). Arrays of tables produce tabular mode with `num_rows` = array length.
+
+#### `Yaml`
+
+```json
+{
+  "num_documents": 1,
+  "num_keys": 8,
+  "max_depth": 3,
+  "has_anchors": false
+}
+```
+
+Multi-document YAML (`---` separated) tracks document count. Sequences of mappings produce tabular mode. Anchor usage (`&`) is detected from raw content.
+
+#### `Markdown`
+
+```json
+{
+  "headings": [
+    { "level": 1, "text": "Introduction" },
+    { "level": 2, "text": "Getting Started" }
+  ],
+  "word_count": 1250,
+  "line_count": 89,
+  "code_blocks": 3,
+  "code_languages": ["rust", "bash"],
+  "link_count": 5,
+  "image_count": 2,
+  "has_front_matter": true
+}
+```
+
+Non-tabular. Words are counted outside code blocks. YAML front matter (`---` delimited) is detected and stripped before parsing.
+
+#### `Xml`
+
+```json
+{
+  "root_element": "catalog",
+  "namespaces": [["", "http://example.com/ns"]],
+  "num_elements": 42,
+  "num_attributes": 15,
+  "max_depth": 4,
+  "processing_instructions": ["xml-stylesheet type=\"text/xsl\" href=\"style.xsl\""]
+}
+```
+
+Non-tabular. Streaming parser counts elements, attributes, and tracks nesting depth. Namespace declarations (`xmlns`) and processing instructions are extracted.
+
+#### `Html`
+
+```json
+{
+  "title": "My Page",
+  "num_headings": 5,
+  "num_links": 12,
+  "num_scripts": 3,
+  "num_stylesheets": 2,
+  "num_images": 8,
+  "num_forms": 1,
+  "num_tables": 2,
+  "meta_tags": [
+    ["description", "A sample page"],
+    ["viewport", "width=device-width"]
+  ]
+}
+```
+
+Non-tabular. DOM parser extracts structural counts and meta tag name/content pairs.
+
+#### `Ini`
+
+```json
+{
+  "num_sections": 3,
+  "section_names": ["database", "server", "logging"],
+  "num_keys": 10,
+  "num_comments": 2
+}
+```
+
+Keys are stored as `section.key` in `columns` with inferred types. Global keys (before any section header) have no prefix.
+
+#### `Env`
+
+```json
+{
+  "num_variables": 5,
+  "num_comments": 2
+}
+```
+
+Variable names become `columns` (all `DataType::String`). Quoted values are unquoted during parsing.
 
 #### `Archive` (ZIP)
 
@@ -929,6 +1060,13 @@ src/
     netcdf.rs          -- NetCdfExtractor, Hdf5Extractor (netcdf feature, system deps)
     zarr.rs            -- ZarrExtractor (zarr feature, pure Rust)
     vtk.rs             -- VtkExtractor (vtk feature, pure Rust)
+    toml.rs            -- TomlExtractor (toml feature, pure Rust)
+    yaml.rs            -- YamlExtractor (yaml feature)
+    markdown.rs        -- MarkdownExtractor (markdown feature)
+    xml.rs             -- XmlExtractor (xml feature, pure Rust)
+    html.rs            -- HtmlExtractor (html feature)
+    ini.rs             -- IniExtractor (ini feature, no deps)
+    env.rs             -- EnvExtractor (env feature, no deps)
 ```
 
 ## License

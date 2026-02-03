@@ -60,6 +60,15 @@ pub fn detect_from_extension(path: &Path) -> Option<FileFormat> {
             "zst" | "zstd" => FileFormat::Zstd,
             "7z" => FileFormat::SevenZip,
             "rar" => FileFormat::Rar,
+            // Text / markup / configuration
+            "toml" => FileFormat::Toml,
+            "yaml" | "yml" => FileFormat::Yaml,
+            "md" | "markdown" => FileFormat::Markdown,
+            "xml" | "xsl" | "xsd" | "svg" => FileFormat::Xml,
+            "html" | "htm" | "xhtml" => FileFormat::Html,
+            "ini" => FileFormat::Ini,
+            "env" => FileFormat::Env,
+            "txt" | "text" | "log" => FileFormat::Txt,
             // Unknown
             other => FileFormat::Unknown(other.to_string()),
         })
@@ -237,6 +246,18 @@ pub fn detect_format(path: &Path) -> Result<FileFormat, MetadataError> {
                         _ => FileFormat::VtkLegacy,
                     });
                 }
+                // Not VTK — generic XML
+                return Ok(FileFormat::Xml);
+            }
+
+            // HTML: <!DOCTYPE html or <html
+            if bytes.len() >= 5 {
+                let prefix = std::str::from_utf8(&bytes[..bytes.len().min(30)])
+                    .unwrap_or("");
+                let lower = prefix.to_lowercase();
+                if lower.starts_with("<!doctype html") || lower.starts_with("<html") {
+                    return Ok(FileFormat::Html);
+                }
             }
 
             // === Archives / compression ===
@@ -413,6 +434,17 @@ pub fn detect_format_from_bytes(bytes: &[u8]) -> Option<FileFormat> {
                 "ImageData" => FileFormat::Vti,
                 _ => FileFormat::VtkLegacy,
             });
+        }
+        // Not VTK — generic XML
+        return Some(FileFormat::Xml);
+    }
+    // HTML
+    if bytes.len() >= 5 {
+        let prefix = std::str::from_utf8(&bytes[..bytes.len().min(30)])
+            .unwrap_or("");
+        let lower = prefix.to_lowercase();
+        if lower.starts_with("<!doctype html") || lower.starts_with("<html") {
+            return Some(FileFormat::Html);
         }
     }
     if bytes.len() >= 4 && bytes[..4] == [0x50, 0x4B, 0x03, 0x04] {

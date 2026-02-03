@@ -18,8 +18,8 @@ mod json_tests {
         assert_eq!(meta.format, FileFormat::Json);
         assert_eq!(meta.num_rows, Some(3));
         assert_eq!(meta.num_columns, Some(4));
-        // serde_json uses BTreeMap -> keys are sorted alphabetically
-        assert_eq!(meta.column_names, vec!["active", "id", "name", "score"]);
+        // serde_json preserves insertion order (IndexMap)
+        assert_eq!(meta.column_names, vec!["id", "name", "score", "active"]);
     }
 
     #[test]
@@ -101,8 +101,8 @@ mod json_tests {
         let meta = JsonExtractor::new().extract(&path).unwrap();
         assert_eq!(meta.num_rows, Some(1));
         assert_eq!(meta.num_columns, Some(2));
-        // BTreeMap: alphabetical order
-        assert_eq!(meta.column_names, vec!["count", "name"]);
+        // serde_json preserves insertion order
+        assert_eq!(meta.column_names, vec!["name", "count"]);
     }
 
     // ---- Round trip ----
