@@ -34,13 +34,17 @@ Each backend is behind its own feature flag. Enable only what you need:
 | `zip` | ZIP archives | `zip` |
 | `excel` | XLSX, XLS, XLSB, ODS | `calamine` |
 | `arrow` | Arrow IPC / Feather | `arrow-ipc`, `arrow-schema` |
+| `netcdf` | NetCDF, HDF5 | `netcdf` (requires system libnetcdf/libhdf5) |
+| `zarr` | Zarr V2/V3 stores | `zarrs` (pure Rust) |
+| `vtk` | VTK legacy + XML mesh files | `vtkio` (pure Rust) |
+| `classify` | PII column classification | `regex` |
 | `tokio` | Async wrappers | `tokio` |
 | `checksum-sha256` | SHA-256 file checksums | `sha2` |
 | `checksum-blake3` | BLAKE3 file checksums | `blake3` |
 | `checksum` | Alias for `checksum-sha256` | |
 | `rayon` | Parallel batch extraction | `rayon` |
-| `cli` | `fmeta` CLI binary | `clap` + all backends + checksum |
-| `all-backends` | All format backends (not tokio) | _(all of the above)_ |
+| `cli` | `fmeta` CLI binary | `clap` + all backends + checksum + classify |
+| `all-backends` | All format backends (not tokio/checksum/classify) | |
 
 ## Supported formats
 
@@ -60,6 +64,26 @@ Each backend is behind its own feature flag. Enable only what you need:
 | Excel (OOXML) | `.xlsx`, `.xlsm`, `.xlsb` | ZIP + extension | `excel` | `ExcelExtractor` |
 | Excel (legacy) | `.xls` | OLE2 `D0 CF 11 E0` | `excel` | `ExcelExtractor` |
 | OpenDocument | `.ods` | ZIP + extension | `excel` | `ExcelExtractor` |
+
+### Scientific data
+
+| Format | Extensions | Magic bytes | Feature | Extractor |
+|--------|-----------|-------------|---------|-----------|
+| NetCDF | `.nc`, `.nc4`, `.netcdf` | `CDF` or HDF5 signature | `netcdf` | `NetCdfExtractor` |
+| HDF5 | `.h5`, `.hdf5`, `.he5` | `\x89HDF\r\n\x1a\n` | `netcdf` | `Hdf5Extractor` |
+| Zarr V3 | `.zarr` (directory) | `zarr.json` marker | `zarr` | `ZarrExtractor` |
+| Zarr V2 | `.zarr` (directory) | `.zgroup` / `.zarray` marker | `zarr` | `ZarrExtractor` |
+
+### Mesh / simulation
+
+| Format | Extensions | Magic bytes | Feature | Extractor |
+|--------|-----------|-------------|---------|-----------|
+| VTK Legacy | `.vtk` | `# vtk DataFile Version` | `vtk` | `VtkExtractor` |
+| VTK UnstructuredGrid | `.vtu` | `<VTKFile type="UnstructuredGrid">` | `vtk` | `VtkExtractor` |
+| VTK PolyData | `.vtp` | `<VTKFile type="PolyData">` | `vtk` | `VtkExtractor` |
+| VTK StructuredGrid | `.vts` | `<VTKFile type="StructuredGrid">` | `vtk` | `VtkExtractor` |
+| VTK RectilinearGrid | `.vtr` | `<VTKFile type="RectilinearGrid">` | `vtk` | `VtkExtractor` |
+| VTK ImageData | `.vti` | `<VTKFile type="ImageData">` | `vtk` | `VtkExtractor` |
 
 ### Image
 
@@ -143,6 +167,9 @@ pub struct FileMetadata {
     // Content preview (tabular formats only)
     pub preview: Option<ContentPreview>,
 
+    // Encryption status
+    pub encrypted: Option<bool>,        // None=N/A, Some(false)=checked, Some(true)=encrypted
+
     // File integrity
     pub checksum: Option<ChecksumInfo>,
 
@@ -156,7 +183,7 @@ Filesystem fields (`file_name`, `modified_at`, `created_at`, `readonly`, `unix_m
 
 ### `ColumnInfo`
 
-Per-column schema extracted from tabular formats (CSV, JSON, Parquet, Arrow, Excel):
+Per-column schema extracted from tabular and scientific formats:
 
 ```rust
 pub struct ColumnInfo {
@@ -164,6 +191,8 @@ pub struct ColumnInfo {
     pub data_type: DataType,
     pub nullable: bool,
     pub metadata: HashMap<String, AttributeValue>,
+    pub statistics: Option<ColumnStatistics>,    // Populated by compute_statistics()
+    pub classifications: Vec<ClassificationTag>, // Populated by classify_columns()
 }
 ```
 
@@ -243,6 +272,72 @@ Top-level `num_rows`/`num_columns`/`column_names`/`columns` are populated from t
 }
 ```
 
+#### `NetCdf`
+
+```json
+{
+  "conventions": "CF-1.8",
+  "unlimited_dimensions": ["time"],
+  "variables": ["temperature", "pressure", "humidity"]
+}
+```
+
+Dimensions are promoted to top-level `dimensions`. Variables become `columns` with NetCDF dtype mapped to `DataType`. Root-level attributes are extracted to `attributes`.
+
+#### `Zarr`
+
+```json
+{
+  "zarr_version": 3,
+  "num_arrays": 2,
+  "num_groups": 1,
+  "hierarchy": [
+    {
+      "path": "/",
+      "is_array": false,
+      "array_meta": null,
+      "attributes": []
+    },
+    {
+      "path": "/temperature",
+      "is_array": true,
+      "array_meta": {
+        "shape": [100, 200],
+        "data_type": "float32",
+        "chunk_shape": [10, 20],
+        "codecs": ["bytes", "gzip"],
+        "fill_value": "0",
+        "dimension_names": ["lat", "lon"]
+      },
+      "attributes": [["units", "kelvin"]]
+    }
+  ]
+}
+```
+
+Arrays become `columns` (name = Zarr path). Dimensions are derived from the first array's shape and dimension names. `num_rows` is the first dimension of the first array.
+
+#### `Vtk`
+
+```json
+{
+  "version": "4.2",
+  "title": "simulation mesh",
+  "dataset_type": "UnstructuredGrid",
+  "num_points": 1024,
+  "num_cells": 2048,
+  "point_data": [
+    { "name": "pressure", "num_components": 1, "num_tuples": 1024, "data_type": "float64" },
+    { "name": "velocity", "num_components": 3, "num_tuples": 1024, "data_type": "float32" }
+  ],
+  "cell_data": [
+    { "name": "temperature", "num_components": 1, "num_tuples": 2048, "data_type": "float64" }
+  ]
+}
+```
+
+Data arrays become `columns` with prefixed names (`point:pressure`, `cell:temperature`). Dimensions include `points` and `cells` counts. Handles all VTK dataset types: UnstructuredGrid, PolyData, StructuredGrid, RectilinearGrid, ImageData, Field.
+
 #### `Image`
 
 ```json
@@ -311,6 +406,99 @@ Top-level `num_rows`/`num_columns`/`column_names`/`columns` are populated from t
   ]
 }
 ```
+
+## Column statistics
+
+`compute_statistics` computes per-column statistics for tabular formats (CSV, JSON, Parquet, Excel):
+
+```rust
+use aithericon_file_metadata::{extract_metadata, compute_statistics, StatisticsOptions};
+
+let mut meta = extract_metadata(Path::new("data.csv"))?;
+compute_statistics(Path::new("data.csv"), &mut meta, &StatisticsOptions::default())?;
+
+for col in &meta.columns {
+    if let Some(stats) = &col.statistics {
+        println!("{}: min={:?} max={:?} nulls={:?}",
+            col.name, stats.min, stats.max, stats.null_count);
+    }
+}
+```
+
+Or use the convenience function:
+
+```rust
+use aithericon_file_metadata::{extract_metadata_with_statistics, StatisticsOptions};
+
+let meta = extract_metadata_with_statistics(
+    Path::new("data.csv"),
+    &StatisticsOptions::default(),
+)?;
+```
+
+`StatisticsOptions` controls what to compute:
+
+```rust
+pub struct StatisticsOptions {
+    pub compute_null_count: bool,      // default: true
+    pub compute_distinct_count: bool,  // default: true
+    pub compute_min_max: bool,         // default: true
+    pub compute_mean: bool,            // default: true
+    pub top_k: Option<usize>,         // Most frequent values (default: None)
+    pub max_sample_rows: Option<usize>, // Row limit for sampling
+}
+```
+
+Parquet aggregates statistics from row group metadata (null count, min/max) without reading data. Other formats use a single-pass accumulator.
+
+## PII classification
+
+With the `classify` feature, `classify_columns` scans string columns for sensitive data patterns:
+
+```rust
+use aithericon_file_metadata::{extract_metadata, classify_columns, ClassificationOptions};
+
+let mut meta = extract_metadata(Path::new("users.csv"))?;
+classify_columns(Path::new("users.csv"), &mut meta, &ClassificationOptions::default())?;
+
+for col in &meta.columns {
+    for tag in &col.classifications {
+        println!("{}: {} (confidence: {:.0}%)", col.name, tag.category, tag.confidence * 100.0);
+    }
+}
+```
+
+Built-in detection categories: `email`, `phone`, `ip_address`, `credit_card`, `ssn`, `url`. Each tag includes `confidence` (match ratio over sampled rows), `sample_count`, and `match_count`.
+
+`ClassificationOptions` controls behavior:
+
+```rust
+pub struct ClassificationOptions {
+    pub min_confidence: f64,           // Minimum confidence to report (default: 0.5)
+    pub max_sample_rows: usize,        // Rows to sample (default: 1000)
+    pub categories: Option<Vec<String>>, // Restrict to specific categories
+}
+```
+
+## Duplicate detection
+
+`find_duplicates` groups files by checksum to identify exact duplicates:
+
+```rust
+use aithericon_file_metadata::{extract_all, find_duplicates, ExtractAllOptions, ChecksumAlgorithm};
+
+let results = extract_all(
+    Path::new("./data"),
+    &ExtractAllOptions::new().with_checksum(ChecksumAlgorithm::Sha256),
+)?;
+let dupes = find_duplicates(&results);
+
+for group in &dupes {
+    println!("Duplicate ({} copies): {:?}", group.paths.len(), group.paths);
+}
+```
+
+Returns `Vec<DuplicateGroup>`, each containing the shared digest, algorithm, file paths (always >= 2), and file size.
 
 ## Content preview
 
@@ -385,12 +573,13 @@ let results = extract_all(
 
 ## Format detection
 
-`detect_format(path)` uses a two-phase strategy:
+`detect_format(path)` uses a three-phase strategy:
 
-1. **Magic bytes** -- reads the first 264 bytes and matches binary signatures. Shared containers are disambiguated by extension (ZIP vs XLSX/ODS, EBML vs MKV/WebM, ftyp vs MP4/M4A, OLE2 vs XLS).
-2. **Extension fallback** -- if no magic bytes match, the file extension determines the format.
+1. **Directory detection** -- if the path is a directory, checks for Zarr store markers (`zarr.json` for V3, `.zgroup`/`.zarray` for V2).
+2. **Magic bytes** -- reads the first 264 bytes and matches binary signatures. Shared containers are disambiguated by extension (ZIP vs XLSX/ODS, EBML vs MKV/WebM, ftyp vs MP4/M4A, OLE2 vs XLS). VTK legacy files match `# vtk DataFile Version`; VTK XML files match `<VTKFile type="...">`. HDF5 signature (`\x89HDF`) is disambiguated by extension between HDF5 and NetCDF. `.zarr.zip` files are detected as Zarr stores.
+3. **Extension fallback** -- if no magic bytes match, the file extension determines the format.
 
-You can also call `detect_from_extension(path)` directly for extension-only detection, or `detect_format_from_bytes(bytes)` for magic-byte detection from an in-memory buffer.
+You can also call `detect_from_extension(path)` directly for extension-only detection, `detect_format_from_bytes(bytes)` for magic-byte detection from an in-memory buffer, or `is_zarr_directory(path)` to check if a path is a Zarr store.
 
 ## Batch extraction
 
@@ -415,6 +604,7 @@ for file_result in &results {
 ```
 
 - Hidden files (starting with `.`) are skipped by default
+- Zarr store directories are treated as single extractable units (no recursion into internal structure)
 - Results are sorted by path for deterministic output
 - Per-file errors are captured in `FileResult.result` without stopping the walk
 - Unreadable directories are silently skipped
@@ -514,6 +704,21 @@ SELECT * FROM files
 WHERE metadata->'format_specific'->>'format' = 'Spreadsheet'
   AND (metadata->'format_specific'->'details'->>'num_sheets')::int > 1;
 
+-- Find Zarr stores with specific arrays
+SELECT * FROM files
+WHERE metadata->'format_specific'->>'format' = 'Zarr'
+  AND (metadata->'format_specific'->'details'->>'num_arrays')::int > 5;
+
+-- Find VTK meshes with many cells
+SELECT * FROM files
+WHERE metadata->'format_specific'->>'format' = 'Vtk'
+  AND (metadata->'format_specific'->'details'->>'num_cells')::bigint > 100000;
+
+-- Find columns flagged as containing email addresses
+SELECT f.path, c->>'name' AS column_name
+FROM files f, jsonb_array_elements(f.metadata->'columns') AS c
+WHERE c->'classifications' @> '[{"category": "email"}]';
+
 -- Filter by MIME type
 SELECT * FROM files
 WHERE metadata->>'mime_type' = 'text/csv';
@@ -532,9 +737,12 @@ src/
   types.rs             -- FileMetadata, ColumnInfo, Dimension, AttributeValue
   format.rs            -- FileFormat enum, FormatMetadata variants, mime_type()
   data_type.rs         -- DataType enum (Arrow-aligned type system)
-  detect.rs            -- Magic bytes + extension-based format detection
+  detect.rs            -- Magic bytes + extension + directory format detection
   error.rs             -- MetadataError (FileNotFound, Io, UnsupportedFormat, ParseError)
   extractor.rs         -- MetadataExtractor trait
+  statistics.rs        -- ColumnStatistics, compute_statistics (per-column stats)
+  classify.rs          -- ClassificationTag, classify_columns (PII detection, classify feature)
+  duplicates.rs        -- DuplicateGroup, find_duplicates (checksum-based dedup)
   checksum.rs          -- ChecksumAlgorithm, ChecksumInfo, compute_checksum
   diff.rs              -- SchemaDiff, ColumnDiff, ColumnChange, diff_schema
   preview.rs           -- ContentPreview, PreviewOptions, per-format preview extraction
@@ -550,6 +758,9 @@ src/
     video.rs           -- VideoExtractor
     zip.rs             -- ZipExtractor
     excel.rs           -- ExcelExtractor
+    netcdf.rs          -- NetCdfExtractor, Hdf5Extractor (netcdf feature, system deps)
+    zarr.rs            -- ZarrExtractor (zarr feature, pure Rust)
+    vtk.rs             -- VtkExtractor (vtk feature, pure Rust)
 ```
 
 ## License
