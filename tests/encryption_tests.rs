@@ -1,6 +1,6 @@
 #[cfg(feature = "excel")]
 mod excel_encryption_tests {
-    use aithericon_file_metadata::{ExcelExtractor, FileFormat, MetadataExtractor};
+    use fmeta::{ExcelExtractor, FileFormat, MetadataExtractor};
 
     /// Create a minimal OLE2 Compound Document file (encrypted OOXML marker).
     fn create_ole2_file() -> tempfile::NamedTempFile {
@@ -57,7 +57,7 @@ mod excel_encryption_tests {
         let tmp = create_ole2_file();
         let meta = ExcelExtractor::new().extract(tmp.path()).unwrap();
         let json = serde_json::to_string_pretty(&meta).unwrap();
-        let back: aithericon_file_metadata::FileMetadata = serde_json::from_str(&json).unwrap();
+        let back: fmeta::FileMetadata = serde_json::from_str(&json).unwrap();
 
         assert_eq!(meta.encrypted, back.encrypted);
         assert_eq!(meta.format, back.format);
@@ -66,7 +66,7 @@ mod excel_encryption_tests {
 
 #[cfg(feature = "zip")]
 mod zip_encryption_tests {
-    use aithericon_file_metadata::{FileFormat, MetadataExtractor, ZipExtractor};
+    use fmeta::{FileFormat, MetadataExtractor, ZipExtractor};
 
     #[test]
     fn normal_zip_not_encrypted() {
@@ -89,7 +89,7 @@ mod zip_encryption_tests {
 
 #[cfg(feature = "csv")]
 mod csv_encryption_tests {
-    use aithericon_file_metadata::{CsvExtractor, MetadataExtractor};
+    use fmeta::{CsvExtractor, MetadataExtractor};
 
     #[test]
     fn csv_has_no_encryption_field() {
@@ -103,7 +103,7 @@ mod csv_encryption_tests {
 
 #[cfg(feature = "json")]
 mod json_encryption_tests {
-    use aithericon_file_metadata::{extract_metadata, FileFormat};
+    use fmeta::{extract_metadata, FileFormat};
 
     #[test]
     fn json_has_no_encryption_field() {
@@ -118,7 +118,7 @@ mod json_encryption_tests {
 
 #[cfg(feature = "image")]
 mod image_encryption_tests {
-    use aithericon_file_metadata::{ImageExtractor, MetadataExtractor};
+    use fmeta::{ImageExtractor, MetadataExtractor};
 
     #[test]
     fn image_has_no_encryption_field() {

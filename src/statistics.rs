@@ -4,14 +4,17 @@
 //! distinct count, and top-k values per column. Works across CSV, JSON,
 //! Parquet, Excel, and Arrow formats.
 
+#[cfg(any(feature = "csv", feature = "json", feature = "excel"))]
 use std::collections::HashMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(any(feature = "csv", feature = "json", feature = "excel"))]
 use crate::data_type::DataType;
-use crate::error::MetadataError;
+#[cfg(any(feature = "csv", feature = "json", feature = "parquet", feature = "excel"))]
 use crate::format::FileFormat;
+use crate::error::MetadataError;
 use crate::types::FileMetadata;
 
 /// Per-column statistics.
@@ -93,6 +96,7 @@ pub fn compute_statistics(
         return Ok(());
     }
 
+    let _ = (path, options);
     match &meta.format {
         #[cfg(feature = "csv")]
         FileFormat::Csv => compute_csv_statistics(path, meta, options),
@@ -108,6 +112,7 @@ pub fn compute_statistics(
     }
 }
 
+#[cfg(any(feature = "csv", feature = "json", feature = "excel"))]
 /// Per-column accumulator for single-pass statistics.
 struct ColumnAccumulator {
     data_type: DataType,
@@ -121,6 +126,7 @@ struct ColumnAccumulator {
     max_num: Option<f64>,
 }
 
+#[cfg(any(feature = "csv", feature = "json", feature = "excel"))]
 impl ColumnAccumulator {
     fn new(data_type: &DataType) -> Self {
         Self {
@@ -223,6 +229,7 @@ impl ColumnAccumulator {
     }
 }
 
+#[cfg(any(feature = "csv", feature = "json", feature = "excel"))]
 /// Format a numeric value, avoiding unnecessary decimal points for integers.
 fn format_numeric(n: f64) -> String {
     if n.fract() == 0.0 && n.abs() < i64::MAX as f64 {

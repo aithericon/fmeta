@@ -41,12 +41,12 @@ fn heading_level_to_u8(level: HeadingLevel) -> u8 {
 /// Strip YAML front matter from markdown content.
 /// Returns (body without front matter, has_front_matter).
 fn strip_front_matter(content: &str) -> (&str, bool) {
-    if content.starts_with("---") {
+    if let Some(rest) = content.strip_prefix("---") {
         // Find closing ---
-        if let Some(end) = content[3..].find("\n---") {
-            let after = end + 3 + 4; // skip "\n---"
-            let body = if after < content.len() {
-                &content[after..]
+        if let Some(end) = rest.find("\n---") {
+            let after = end + 4; // skip "\n---"
+            let body = if after < rest.len() {
+                &rest[after..]
             } else {
                 ""
             };

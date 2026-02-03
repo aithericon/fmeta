@@ -1,8 +1,8 @@
 #![cfg(feature = "vtk")]
 
-use aithericon_file_metadata::format::{FileFormat, FormatMetadata, VtkMetadata};
-use aithericon_file_metadata::{detect_format, VtkExtractor};
-use aithericon_file_metadata::extractor::MetadataExtractor;
+use fmeta::format::{FileFormat, FormatMetadata, VtkMetadata};
+use fmeta::{detect_format, VtkExtractor};
+use fmeta::extractor::MetadataExtractor;
 use vtkio::model::*;
 
 fn create_unstructured_grid_vtk(path: &std::path::Path) {
@@ -119,13 +119,13 @@ fn vtk_point_and_cell_data() {
     let pressure_col = meta.columns.iter().find(|c| c.name == "point:pressure").unwrap();
     assert_eq!(
         pressure_col.data_type,
-        aithericon_file_metadata::DataType::Float64
+        fmeta::DataType::Float64
     );
 
     let temp_col = meta.columns.iter().find(|c| c.name == "cell:temperature").unwrap();
     assert_eq!(
         temp_col.data_type,
-        aithericon_file_metadata::DataType::Float64
+        fmeta::DataType::Float64
     );
 }
 

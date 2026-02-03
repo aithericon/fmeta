@@ -1,6 +1,6 @@
 #[cfg(feature = "parquet")]
 mod parquet_tests {
-    use aithericon_file_metadata::{
+    use fmeta::{
         DataType, FileFormat, FormatMetadata, MetadataExtractor, ParquetExtractor,
     };
     use std::path::Path;
@@ -147,7 +147,7 @@ mod parquet_tests {
         let tmp = create_test_parquet();
         let meta = ParquetExtractor::new().extract(tmp.path()).unwrap();
         let json = serde_json::to_string_pretty(&meta).unwrap();
-        let back: aithericon_file_metadata::FileMetadata = serde_json::from_str(&json).unwrap();
+        let back: fmeta::FileMetadata = serde_json::from_str(&json).unwrap();
 
         assert_eq!(meta.format, back.format);
         assert_eq!(meta.num_rows, back.num_rows);
@@ -233,7 +233,7 @@ mod parquet_tests {
         let tmp = create_test_parquet();
         let meta = ParquetExtractor::new().extract(tmp.path()).unwrap();
         let json = serde_json::to_string_pretty(&meta).unwrap();
-        let back: aithericon_file_metadata::FileMetadata = serde_json::from_str(&json).unwrap();
+        let back: fmeta::FileMetadata = serde_json::from_str(&json).unwrap();
 
         match (&meta.format_specific, &back.format_specific) {
             (Some(FormatMetadata::Parquet(orig)), Some(FormatMetadata::Parquet(rt))) => {

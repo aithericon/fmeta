@@ -1,6 +1,6 @@
 #[cfg(feature = "excel")]
 mod excel_tests {
-    use aithericon_file_metadata::{
+    use fmeta::{
         extract_metadata, DataType, ExcelExtractor, FileFormat, FormatMetadata, MetadataExtractor,
     };
 
@@ -151,7 +151,7 @@ mod excel_tests {
         let tmp = create_test_xlsx(&[("Sheet1", &[&["a", "b"], &["1", "2"]])]);
         let meta = ExcelExtractor::new().extract(tmp.path()).unwrap();
         let json = serde_json::to_string_pretty(&meta).unwrap();
-        let back: aithericon_file_metadata::FileMetadata = serde_json::from_str(&json).unwrap();
+        let back: fmeta::FileMetadata = serde_json::from_str(&json).unwrap();
 
         assert_eq!(meta.format, back.format);
         assert_eq!(meta.num_rows, back.num_rows);

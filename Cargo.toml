@@ -1,10 +1,13 @@
 [package]
-name = "aithericon-file-metadata"
+name = "fmeta"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
 authors = ["Aithericon Research"]
 description = "Unified file metadata extraction for scientific, tabular, and media data formats"
+readme = "README.md"
+keywords = ["metadata", "parquet", "csv", "hdf5", "file-format"]
+categories = ["filesystem", "encoding", "science"]
 
 [dependencies]
 # Core (always required)

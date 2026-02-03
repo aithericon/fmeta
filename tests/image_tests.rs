@@ -1,6 +1,6 @@
 #[cfg(feature = "image")]
 mod image_tests {
-    use aithericon_file_metadata::{FileFormat, ImageExtractor, MetadataExtractor};
+    use fmeta::{FileFormat, ImageExtractor, MetadataExtractor};
 
     /// Create a minimal valid 2x3 PNG file (RGB, 8-bit).
     /// This is the smallest valid PNG that exercises width/height parsing.
@@ -179,7 +179,7 @@ mod image_tests {
         let meta = ImageExtractor::new().extract(tmp.path()).unwrap();
 
         match &meta.format_specific {
-            Some(aithericon_file_metadata::FormatMetadata::Image(img)) => {
+            Some(fmeta::FormatMetadata::Image(img)) => {
                 assert_eq!(img.width, 2);
                 assert_eq!(img.height, 3);
             }
@@ -203,7 +203,7 @@ mod image_tests {
         let tmp = create_test_png();
         let meta = ImageExtractor::new().extract(tmp.path()).unwrap();
         let json = serde_json::to_string_pretty(&meta).unwrap();
-        let back: aithericon_file_metadata::FileMetadata = serde_json::from_str(&json).unwrap();
+        let back: fmeta::FileMetadata = serde_json::from_str(&json).unwrap();
 
         assert_eq!(meta.format, back.format);
         assert_eq!(meta.dimensions.len(), back.dimensions.len());

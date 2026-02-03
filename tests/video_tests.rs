@@ -1,6 +1,6 @@
 #[cfg(feature = "video")]
 mod video_tests {
-    use aithericon_file_metadata::{FileFormat, FormatMetadata, MetadataExtractor, VideoExtractor};
+    use fmeta::{FileFormat, FormatMetadata, MetadataExtractor, VideoExtractor};
 
     /// Create a minimal valid WAV file to test the video extractor with an audio-only container.
     /// This verifies that the video extractor handles audio-only files gracefully.
@@ -82,7 +82,7 @@ mod video_tests {
         let tmp = create_test_wav();
         let meta = VideoExtractor::new().extract(tmp.path()).unwrap();
         let json = serde_json::to_string_pretty(&meta).unwrap();
-        let back: aithericon_file_metadata::FileMetadata = serde_json::from_str(&json).unwrap();
+        let back: fmeta::FileMetadata = serde_json::from_str(&json).unwrap();
 
         assert_eq!(meta.format, back.format);
         assert_eq!(meta.file_size_bytes, back.file_size_bytes);

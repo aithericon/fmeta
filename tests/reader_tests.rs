@@ -1,6 +1,6 @@
 #[cfg(feature = "csv")]
 mod csv_reader_tests {
-    use aithericon_file_metadata::{extract_metadata_from_reader, FileFormat, FormatHint};
+    use fmeta::{extract_metadata_from_reader, FileFormat, FormatHint};
     use std::io::Cursor;
 
     #[test]
@@ -67,22 +67,22 @@ mod csv_reader_tests {
         assert_eq!(meta.columns.len(), 3);
         assert_eq!(
             meta.columns[0].data_type,
-            aithericon_file_metadata::DataType::Int64
+            fmeta::DataType::Int64
         );
         assert_eq!(
             meta.columns[1].data_type,
-            aithericon_file_metadata::DataType::Float64
+            fmeta::DataType::Float64
         );
         assert_eq!(
             meta.columns[2].data_type,
-            aithericon_file_metadata::DataType::Boolean
+            fmeta::DataType::Boolean
         );
     }
 }
 
 #[cfg(feature = "json")]
 mod json_reader_tests {
-    use aithericon_file_metadata::{extract_metadata_from_reader, FileFormat, FormatHint};
+    use fmeta::{extract_metadata_from_reader, FileFormat, FormatHint};
     use std::io::Cursor;
 
     #[test]
@@ -114,7 +114,7 @@ mod json_reader_tests {
 
 #[cfg(feature = "zip")]
 mod zip_reader_tests {
-    use aithericon_file_metadata::{extract_metadata_from_reader, FileFormat, FormatHint};
+    use fmeta::{extract_metadata_from_reader, FileFormat, FormatHint};
     use std::io::Cursor;
 
     #[test]
@@ -142,7 +142,7 @@ mod zip_reader_tests {
 
 #[cfg(feature = "arrow")]
 mod arrow_reader_tests {
-    use aithericon_file_metadata::{extract_metadata_from_reader, FileFormat, FormatHint};
+    use fmeta::{extract_metadata_from_reader, FileFormat, FormatHint};
     use std::io::Cursor;
     use std::sync::Arc;
 
@@ -185,13 +185,13 @@ mod arrow_reader_tests {
 }
 
 mod format_detection_tests {
-    use aithericon_file_metadata::FormatHint;
+    use fmeta::FormatHint;
 
     #[test]
     fn no_hint_returns_error() {
         let cursor = std::io::Cursor::new(b"just some random text".to_vec());
         let hint = FormatHint::new();
-        let result = aithericon_file_metadata::extract_metadata_from_reader(cursor, &hint);
+        let result = fmeta::extract_metadata_from_reader(cursor, &hint);
         assert!(result.is_err());
     }
 

@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(any(feature = "csv", feature = "json", feature = "parquet", feature = "excel", feature = "arrow"))]
 use crate::error::MetadataError;
 use crate::format::FileFormat;
 
@@ -53,6 +54,7 @@ pub fn extract_preview(
     options: &PreviewOptions,
     total_rows: Option<u64>,
 ) -> Option<ContentPreview> {
+    let _ = (path, options, total_rows);
     match format {
         #[cfg(feature = "csv")]
         FileFormat::Csv => preview_csv(path, options, total_rows).ok(),

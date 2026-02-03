@@ -1,6 +1,6 @@
 #[cfg(feature = "zip")]
 mod zip_tests {
-    use aithericon_file_metadata::{
+    use fmeta::{
         extract_metadata, FileFormat, FormatMetadata, MetadataExtractor, ZipExtractor,
     };
     use std::io::Write;
@@ -63,7 +63,7 @@ mod zip_tests {
                 assert!(!hello.is_dir);
                 assert_eq!(hello.uncompressed_size, Some(13));
                 assert_eq!(hello.compression, "deflate");
-                assert_eq!(hello.format, None); // .txt not in our format list
+                assert_eq!(hello.format, Some(FileFormat::Txt));
 
                 let csv = &archive.entries[1];
                 assert_eq!(csv.path, "data.csv");
@@ -124,7 +124,7 @@ mod zip_tests {
                 assert_eq!(formats[2], Some(FileFormat::Png));
                 assert_eq!(formats[3], Some(FileFormat::Zip));
                 assert_eq!(formats[4], Some(FileFormat::Mp4));
-                assert_eq!(formats[5], None); // .txt is Unknown, filtered out
+                assert_eq!(formats[5], Some(FileFormat::Txt));
             }
             other => panic!("expected Archive metadata, got: {other:?}"),
         }
@@ -275,7 +275,7 @@ mod zip_tests {
 
         let meta = ZipExtractor::new().extract(tmp.path()).unwrap();
         let json = serde_json::to_string_pretty(&meta).unwrap();
-        let back: aithericon_file_metadata::FileMetadata = serde_json::from_str(&json).unwrap();
+        let back: fmeta::FileMetadata = serde_json::from_str(&json).unwrap();
 
         assert_eq!(meta.format, back.format);
         assert_eq!(meta.file_size_bytes, back.file_size_bytes);

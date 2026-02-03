@@ -1,6 +1,6 @@
 #[cfg(feature = "json")]
 mod json_tests {
-    use aithericon_file_metadata::{DataType, FileFormat, JsonExtractor, MetadataExtractor};
+    use fmeta::{DataType, FileFormat, JsonExtractor, MetadataExtractor};
     use std::path::Path;
 
     fn fixture(name: &str) -> String {
@@ -46,7 +46,7 @@ mod json_tests {
         let json_format = meta.attributes.get("json_format").unwrap();
         assert_eq!(
             json_format,
-            &aithericon_file_metadata::AttributeValue::String("array".into())
+            &fmeta::AttributeValue::String("array".into())
         );
     }
 
@@ -86,7 +86,7 @@ mod json_tests {
         let json_format = meta.attributes.get("json_format").unwrap();
         assert_eq!(
             json_format,
-            &aithericon_file_metadata::AttributeValue::String("jsonl".into())
+            &fmeta::AttributeValue::String("jsonl".into())
         );
     }
 
@@ -113,7 +113,7 @@ mod json_tests {
             .extract(Path::new(&fixture("sample.json")))
             .unwrap();
         let json = serde_json::to_string_pretty(&meta).unwrap();
-        let back: aithericon_file_metadata::FileMetadata = serde_json::from_str(&json).unwrap();
+        let back: fmeta::FileMetadata = serde_json::from_str(&json).unwrap();
 
         assert_eq!(meta.format, back.format);
         assert_eq!(meta.num_rows, back.num_rows);

@@ -1,6 +1,6 @@
 #[cfg(feature = "checksum-sha256")]
 mod sha256_tests {
-    use aithericon_file_metadata::{compute_checksum, ChecksumAlgorithm, ChecksumInfo};
+    use fmeta::{compute_checksum, ChecksumAlgorithm, ChecksumInfo};
 
     #[test]
     fn sha256_known_content() {
@@ -63,7 +63,7 @@ mod sha256_tests {
 
 #[cfg(feature = "checksum-blake3")]
 mod blake3_tests {
-    use aithericon_file_metadata::{compute_checksum, ChecksumAlgorithm};
+    use fmeta::{compute_checksum, ChecksumAlgorithm};
 
     #[test]
     fn blake3_known_content() {
@@ -100,7 +100,7 @@ mod blake3_tests {
 
 #[cfg(all(feature = "checksum-sha256", feature = "csv"))]
 mod checksum_with_extraction {
-    use aithericon_file_metadata::{
+    use fmeta::{
         extract_all, extract_metadata, ChecksumAlgorithm, ExtractAllOptions,
     };
 

@@ -1,6 +1,6 @@
 #[cfg(feature = "rayon")]
 mod parallel_tests {
-    use aithericon_file_metadata::{extract_all, extract_all_parallel, ExtractAllOptions};
+    use fmeta::{extract_all, extract_all_parallel, ExtractAllOptions};
 
     #[test]
     fn parallel_matches_sequential() {
@@ -121,7 +121,7 @@ mod parallel_tests {
 
 #[cfg(all(feature = "rayon", feature = "checksum-sha256"))]
 mod parallel_checksum_tests {
-    use aithericon_file_metadata::{extract_all_parallel, ChecksumAlgorithm, ExtractAllOptions};
+    use fmeta::{extract_all_parallel, ChecksumAlgorithm, ExtractAllOptions};
 
     #[test]
     fn parallel_with_checksum() {

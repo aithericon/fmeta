@@ -2,7 +2,7 @@
 
 #[cfg(feature = "csv")]
 mod quality {
-    use aithericon_file_metadata::{
+    use fmeta::{
         compute_quality, compute_statistics, extract_metadata, extract_metadata_with_quality,
         StatisticsOptions,
     };
@@ -71,7 +71,7 @@ mod quality {
         let meta = extract_metadata_with_quality(csv.path(), &stats_opts).unwrap();
 
         let json = serde_json::to_string(&meta).unwrap();
-        let back: aithericon_file_metadata::FileMetadata = serde_json::from_str(&json).unwrap();
+        let back: fmeta::FileMetadata = serde_json::from_str(&json).unwrap();
 
         assert_eq!(
             meta.data_quality.as_ref().unwrap().completeness,

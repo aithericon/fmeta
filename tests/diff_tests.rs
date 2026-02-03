@@ -1,6 +1,6 @@
 #[cfg(feature = "csv")]
 mod diff_tests {
-    use aithericon_file_metadata::{diff_schema, extract_metadata, ColumnChange, SchemaDiff};
+    use fmeta::{diff_schema, extract_metadata, ColumnChange, SchemaDiff};
 
     #[test]
     fn identical_csv_files() {

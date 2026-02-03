@@ -2,7 +2,7 @@
 
 #[cfg(all(feature = "classify", feature = "csv"))]
 mod csv_classify {
-    use aithericon_file_metadata::{
+    use fmeta::{
         classify_columns, extract_metadata, ClassificationOptions, ClassificationTag,
     };
     use std::io::Write;

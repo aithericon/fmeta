@@ -19,14 +19,14 @@ fn write_temp(suffix: &str, content: &str) -> tempfile::NamedTempFile {
 #[cfg(feature = "txt")]
 mod txt_tests {
     use super::*;
-    use aithericon_file_metadata::{extract_metadata, format::FormatMetadata, format::TxtMetadata};
+    use fmeta::{extract_metadata, format::FormatMetadata, format::TxtMetadata};
 
     #[test]
     fn basic_txt_extraction() {
         let tmp = write_temp(".txt", "Hello world\nThis is a test\nThird line here\n");
         let meta = extract_metadata(tmp.path()).unwrap();
 
-        assert_eq!(meta.format, aithericon_file_metadata::format::FileFormat::Txt);
+        assert_eq!(meta.format, fmeta::format::FileFormat::Txt);
         assert_eq!(meta.num_rows, None);
         assert_eq!(meta.num_columns, None);
 
@@ -98,14 +98,14 @@ mod txt_tests {
 #[cfg(feature = "env")]
 mod env_tests {
     use super::*;
-    use aithericon_file_metadata::{extract_metadata, format::EnvMetadata, format::FormatMetadata};
+    use fmeta::{extract_metadata, format::EnvMetadata, format::FormatMetadata};
 
     #[test]
     fn basic_env_extraction() {
         let tmp = write_temp(".env", "DATABASE_URL=postgres://localhost\nSECRET_KEY=abc123\n");
         let meta = extract_metadata(tmp.path()).unwrap();
 
-        assert_eq!(meta.format, aithericon_file_metadata::format::FileFormat::Env);
+        assert_eq!(meta.format, fmeta::format::FileFormat::Env);
         assert_eq!(meta.column_names, vec!["DATABASE_URL", "SECRET_KEY"]);
         assert_eq!(meta.num_rows, Some(2));
 
@@ -151,7 +151,7 @@ mod env_tests {
 #[cfg(feature = "ini")]
 mod ini_tests {
     use super::*;
-    use aithericon_file_metadata::{extract_metadata, format::FormatMetadata, format::IniMetadata};
+    use fmeta::{extract_metadata, format::FormatMetadata, format::IniMetadata};
 
     #[test]
     fn basic_ini_extraction() {
@@ -161,7 +161,7 @@ mod ini_tests {
         );
         let meta = extract_metadata(tmp.path()).unwrap();
 
-        assert_eq!(meta.format, aithericon_file_metadata::format::FileFormat::Ini);
+        assert_eq!(meta.format, fmeta::format::FileFormat::Ini);
         assert_eq!(meta.column_names.len(), 3);
         assert!(meta.column_names.contains(&"database.host".to_string()));
         assert!(meta.column_names.contains(&"database.port".to_string()));
@@ -187,10 +187,10 @@ mod ini_tests {
         let meta = extract_metadata(tmp.path()).unwrap();
 
         let find = |name: &str| meta.columns.iter().find(|c| c.name.ends_with(name)).unwrap();
-        assert_eq!(find("flag").data_type, aithericon_file_metadata::DataType::Boolean);
-        assert_eq!(find("count").data_type, aithericon_file_metadata::DataType::Int64);
-        assert_eq!(find("ratio").data_type, aithericon_file_metadata::DataType::Float64);
-        assert_eq!(find("name").data_type, aithericon_file_metadata::DataType::String);
+        assert_eq!(find("flag").data_type, fmeta::DataType::Boolean);
+        assert_eq!(find("count").data_type, fmeta::DataType::Int64);
+        assert_eq!(find("ratio").data_type, fmeta::DataType::Float64);
+        assert_eq!(find("name").data_type, fmeta::DataType::String);
     }
 
     #[test]
@@ -209,14 +209,14 @@ mod ini_tests {
 #[cfg(feature = "toml")]
 mod toml_tests {
     use super::*;
-    use aithericon_file_metadata::{extract_metadata, format::FormatMetadata, format::TomlMetadata};
+    use fmeta::{extract_metadata, format::FormatMetadata, format::TomlMetadata};
 
     #[test]
     fn basic_toml_extraction() {
         let tmp = write_temp(".toml", "name = \"test\"\nversion = \"1.0\"\nenabled = true\n");
         let meta = extract_metadata(tmp.path()).unwrap();
 
-        assert_eq!(meta.format, aithericon_file_metadata::format::FileFormat::Toml);
+        assert_eq!(meta.format, fmeta::format::FileFormat::Toml);
         assert_eq!(meta.column_names.len(), 3);
         assert!(meta.column_names.contains(&"name".to_string()));
         assert_eq!(meta.num_rows, Some(1));
@@ -260,10 +260,10 @@ mod toml_tests {
         let meta = extract_metadata(tmp.path()).unwrap();
 
         let find = |name: &str| meta.columns.iter().find(|c| c.name == name).unwrap();
-        assert_eq!(find("flag").data_type, aithericon_file_metadata::DataType::Boolean);
-        assert_eq!(find("count").data_type, aithericon_file_metadata::DataType::Int64);
-        assert_eq!(find("ratio").data_type, aithericon_file_metadata::DataType::Float64);
-        assert_eq!(find("name").data_type, aithericon_file_metadata::DataType::String);
+        assert_eq!(find("flag").data_type, fmeta::DataType::Boolean);
+        assert_eq!(find("count").data_type, fmeta::DataType::Int64);
+        assert_eq!(find("ratio").data_type, fmeta::DataType::Float64);
+        assert_eq!(find("name").data_type, fmeta::DataType::String);
     }
 }
 
@@ -274,14 +274,14 @@ mod toml_tests {
 #[cfg(feature = "yaml")]
 mod yaml_tests {
     use super::*;
-    use aithericon_file_metadata::{extract_metadata, format::FormatMetadata, format::YamlMetadata};
+    use fmeta::{extract_metadata, format::FormatMetadata, format::YamlMetadata};
 
     #[test]
     fn basic_yaml_extraction() {
         let tmp = write_temp(".yaml", "name: test\nversion: 1\nenabled: true\n");
         let meta = extract_metadata(tmp.path()).unwrap();
 
-        assert_eq!(meta.format, aithericon_file_metadata::format::FileFormat::Yaml);
+        assert_eq!(meta.format, fmeta::format::FileFormat::Yaml);
         assert_eq!(meta.column_names.len(), 3);
         assert_eq!(meta.num_rows, Some(1));
     }
@@ -336,7 +336,7 @@ mod yaml_tests {
 #[cfg(feature = "xml")]
 mod xml_tests {
     use super::*;
-    use aithericon_file_metadata::{extract_metadata, format::FormatMetadata, format::XmlMetadata};
+    use fmeta::{extract_metadata, format::FormatMetadata, format::XmlMetadata};
 
     #[test]
     fn basic_xml_extraction() {
@@ -346,7 +346,7 @@ mod xml_tests {
         );
         let meta = extract_metadata(tmp.path()).unwrap();
 
-        assert_eq!(meta.format, aithericon_file_metadata::format::FileFormat::Xml);
+        assert_eq!(meta.format, fmeta::format::FileFormat::Xml);
         assert!(meta.num_rows.is_none());
 
         if let Some(FormatMetadata::Xml(XmlMetadata {
@@ -402,7 +402,7 @@ mod xml_tests {
 #[cfg(feature = "markdown")]
 mod markdown_tests {
     use super::*;
-    use aithericon_file_metadata::{
+    use fmeta::{
         extract_metadata, format::FormatMetadata,
     };
 
@@ -414,7 +414,7 @@ mod markdown_tests {
         );
         let meta = extract_metadata(tmp.path()).unwrap();
 
-        assert_eq!(meta.format, aithericon_file_metadata::format::FileFormat::Markdown);
+        assert_eq!(meta.format, fmeta::format::FileFormat::Markdown);
         assert!(meta.num_rows.is_none());
 
         if let Some(FormatMetadata::Markdown(md)) = &meta.format_specific {
@@ -487,7 +487,7 @@ mod markdown_tests {
 #[cfg(feature = "html")]
 mod html_tests {
     use super::*;
-    use aithericon_file_metadata::{extract_metadata, format::FormatMetadata};
+    use fmeta::{extract_metadata, format::FormatMetadata};
 
     #[test]
     fn basic_html_extraction() {
@@ -498,7 +498,7 @@ mod html_tests {
         );
         let meta = extract_metadata(tmp.path()).unwrap();
 
-        assert_eq!(meta.format, aithericon_file_metadata::format::FileFormat::Html);
+        assert_eq!(meta.format, fmeta::format::FileFormat::Html);
         assert!(meta.num_rows.is_none());
 
         if let Some(FormatMetadata::Html(html)) = &meta.format_specific {

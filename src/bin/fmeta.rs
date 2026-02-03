@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use clap::Parser;
 
-use aithericon_file_metadata::{
+use fmeta::{
     extract_all, extract_metadata, extract_metadata_with_preview, find_duplicates,
     ChecksumAlgorithm, ExtractAllOptions, PreviewOptions,
 };
@@ -123,7 +123,7 @@ fn main() {
                                         let preview_opts =
                                             PreviewOptions::new().with_max_rows(max_rows);
                                         meta.preview =
-                                            aithericon_file_metadata::preview::extract_preview(
+                                            fmeta::preview::extract_preview(
                                                 &result.path,
                                                 &meta.format,
                                                 &preview_opts,
@@ -157,19 +157,19 @@ fn main() {
                 Ok(mut meta) => {
                     if let Some(algo) = &cli.checksum {
                         meta.checksum =
-                            aithericon_file_metadata::compute_checksum(path, algo.clone()).ok();
+                            fmeta::compute_checksum(path, algo.clone()).ok();
                     }
                     if cli.statistics {
-                        let stats_opts = aithericon_file_metadata::StatisticsOptions::new();
-                        let _ = aithericon_file_metadata::compute_statistics(
+                        let stats_opts = fmeta::StatisticsOptions::new();
+                        let _ = fmeta::compute_statistics(
                             path,
                             &mut meta,
                             &stats_opts,
                         );
                     }
                     if cli.classify {
-                        let classify_opts = aithericon_file_metadata::ClassificationOptions::new();
-                        let _ = aithericon_file_metadata::classify_columns(
+                        let classify_opts = fmeta::ClassificationOptions::new();
+                        let _ = fmeta::classify_columns(
                             path,
                             &mut meta,
                             &classify_opts,
@@ -188,7 +188,7 @@ fn main() {
     std::process::exit(exit_code);
 }
 
-fn output_meta(meta: &aithericon_file_metadata::FileMetadata, cli: &Cli) {
+fn output_meta(meta: &fmeta::FileMetadata, cli: &Cli) {
     let json = if cli.pretty {
         serde_json::to_string_pretty(meta)
     } else {

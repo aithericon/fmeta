@@ -2,7 +2,7 @@
 
 #[cfg(feature = "netcdf")]
 mod netcdf_tests {
-    use aithericon_file_metadata::{extract_metadata, DataType, FileFormat, FormatMetadata};
+    use fmeta::{extract_metadata, DataType, FileFormat, FormatMetadata};
 
     /// Create a NetCDF classic file with dimensions and variables.
     fn create_netcdf_file() -> tempfile::NamedTempFile {
@@ -112,7 +112,7 @@ mod netcdf_tests {
         let title = meta.attributes.get("title").unwrap();
         assert_eq!(
             title,
-            &aithericon_file_metadata::AttributeValue::String("Test dataset".into())
+            &fmeta::AttributeValue::String("Test dataset".into())
         );
     }
 
@@ -136,7 +136,7 @@ mod netcdf_tests {
         let meta = extract_metadata(tmp.path()).unwrap();
 
         let json = serde_json::to_string_pretty(&meta).unwrap();
-        let back: aithericon_file_metadata::FileMetadata = serde_json::from_str(&json).unwrap();
+        let back: fmeta::FileMetadata = serde_json::from_str(&json).unwrap();
 
         assert_eq!(meta.format, back.format);
         assert_eq!(meta.num_columns, back.num_columns);
@@ -230,7 +230,7 @@ mod netcdf_tests {
         let author = meta.attributes.get("author").unwrap();
         assert_eq!(
             author,
-            &aithericon_file_metadata::AttributeValue::String("test".into())
+            &fmeta::AttributeValue::String("test".into())
         );
 
         // Group-level attribute
@@ -248,7 +248,7 @@ mod netcdf_tests {
                     .unwrap();
                 assert_eq!(
                     desc.1,
-                    aithericon_file_metadata::AttributeValue::String("Sensor IDs".into())
+                    fmeta::AttributeValue::String("Sensor IDs".into())
                 );
             }
             other => panic!("Expected Hdf5, got {other:?}"),
@@ -261,7 +261,7 @@ mod netcdf_tests {
         let meta = extract_metadata(tmp.path()).unwrap();
 
         let json = serde_json::to_string_pretty(&meta).unwrap();
-        let back: aithericon_file_metadata::FileMetadata = serde_json::from_str(&json).unwrap();
+        let back: fmeta::FileMetadata = serde_json::from_str(&json).unwrap();
 
         assert_eq!(meta.format, back.format);
         assert_eq!(meta.num_columns, back.num_columns);
@@ -287,14 +287,14 @@ mod netcdf_tests {
     fn netcdf4_with_nc_extension_detected_as_netcdf() {
         // NetCDF4 files use HDF5 magic, but .nc extension should win
         let tmp = create_netcdf4_file();
-        let format = aithericon_file_metadata::detect_format(tmp.path()).unwrap();
+        let format = fmeta::detect_format(tmp.path()).unwrap();
         assert_eq!(format, FileFormat::NetCdf);
     }
 
     #[test]
     fn hdf5_with_h5_extension_detected_as_hdf5() {
         let tmp = create_hdf5_file();
-        let format = aithericon_file_metadata::detect_format(tmp.path()).unwrap();
+        let format = fmeta::detect_format(tmp.path()).unwrap();
         assert_eq!(format, FileFormat::Hdf5);
     }
 }

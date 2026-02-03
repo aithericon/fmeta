@@ -1,6 +1,6 @@
 #[cfg(feature = "audio")]
 mod audio_tests {
-    use aithericon_file_metadata::{AudioExtractor, FileFormat, FormatMetadata, MetadataExtractor};
+    use fmeta::{AudioExtractor, FileFormat, FormatMetadata, MetadataExtractor};
 
     /// Create a minimal valid WAV file (mono, 16-bit, 44100 Hz, 1 second of 440 Hz sine).
     fn create_test_wav() -> tempfile::NamedTempFile {
@@ -179,7 +179,7 @@ mod audio_tests {
         let tmp = create_test_wav();
         let meta = AudioExtractor::new().extract(tmp.path()).unwrap();
         let json = serde_json::to_string_pretty(&meta).unwrap();
-        let back: aithericon_file_metadata::FileMetadata = serde_json::from_str(&json).unwrap();
+        let back: fmeta::FileMetadata = serde_json::from_str(&json).unwrap();
 
         assert_eq!(meta.format, back.format);
         assert_eq!(meta.file_size_bytes, back.file_size_bytes);

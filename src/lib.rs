@@ -357,7 +357,7 @@ pub fn extract_all_parallel(
 /// for the detected format.
 pub fn extract_metadata(path: &std::path::Path) -> Result<FileMetadata, MetadataError> {
     let format = detect_format(path)?;
-    let mut meta = match format {
+    let mut meta: FileMetadata = match format {
         #[cfg(feature = "csv")]
         FileFormat::Csv => CsvExtractor::new().extract(path),
         #[cfg(feature = "json")]

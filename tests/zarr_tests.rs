@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use aithericon_file_metadata::detect::{detect_format, is_zarr_directory};
-use aithericon_file_metadata::format::{FileFormat, FormatMetadata, ZarrMetadata};
-use aithericon_file_metadata::{ZarrExtractor};
-use aithericon_file_metadata::extractor::MetadataExtractor;
+use fmeta::detect::{detect_format, is_zarr_directory};
+use fmeta::format::{FileFormat, FormatMetadata, ZarrMetadata};
+use fmeta::{ZarrExtractor};
+use fmeta::extractor::MetadataExtractor;
 use zarrs::array::ArrayBuilder;
 use zarrs::filesystem::FilesystemStore;
 use zarrs::group::GroupBuilder;
@@ -200,7 +200,7 @@ fn zarr_v3_hierarchy() {
 
 #[test]
 fn zarr_v3_serde_round_trip() {
-    use aithericon_file_metadata::format::{ZarrArrayMeta, ZarrNode};
+    use fmeta::format::{ZarrArrayMeta, ZarrNode};
 
     let zarr_meta = ZarrMetadata {
         zarr_version: 3,

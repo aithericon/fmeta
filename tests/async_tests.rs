@@ -1,6 +1,6 @@
 #[cfg(feature = "tokio")]
 mod async_tests {
-    use aithericon_file_metadata::{extract_all_async, extract_metadata_async, ExtractAllOptions};
+    use fmeta::{extract_all_async, extract_metadata_async, ExtractAllOptions};
 
     #[tokio::test]
     async fn async_extract_metadata() {
@@ -9,7 +9,7 @@ mod async_tests {
         std::fs::write(&path, "a,b\n1,2\n").unwrap();
 
         let meta = extract_metadata_async(&path).await.unwrap();
-        assert_eq!(meta.format, aithericon_file_metadata::FileFormat::Csv);
+        assert_eq!(meta.format, fmeta::FileFormat::Csv);
     }
 
     #[tokio::test]

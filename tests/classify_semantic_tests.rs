@@ -2,7 +2,7 @@
 
 #[cfg(all(feature = "classify", feature = "csv"))]
 mod new_patterns {
-    use aithericon_file_metadata::{classify_columns, extract_metadata, ClassificationOptions};
+    use fmeta::{classify_columns, extract_metadata, ClassificationOptions};
     use std::io::Write;
 
     fn write_csv(content: &str) -> tempfile::NamedTempFile {
@@ -148,7 +148,7 @@ mod new_patterns {
 
 #[cfg(all(feature = "classify", feature = "csv"))]
 mod semantic {
-    use aithericon_file_metadata::{
+    use fmeta::{
         classify_semantic, compute_statistics, extract_metadata, ClassificationOptions,
         StatisticsOptions,
     };

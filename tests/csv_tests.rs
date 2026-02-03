@@ -1,6 +1,6 @@
 #[cfg(feature = "csv")]
 mod csv_tests {
-    use aithericon_file_metadata::{
+    use fmeta::{
         CsvExtractor, DataType, FileFormat, FormatMetadata, MetadataExtractor,
     };
     use std::path::Path;
@@ -82,7 +82,7 @@ mod csv_tests {
         let err = result.unwrap_err();
         assert!(matches!(
             err,
-            aithericon_file_metadata::MetadataError::FileNotFound(_)
+            fmeta::MetadataError::FileNotFound(_)
         ));
     }
 
@@ -90,7 +90,7 @@ mod csv_tests {
     fn round_trips_through_json() {
         let meta = CsvExtractor::new().extract(fixture_path()).unwrap();
         let json = serde_json::to_string_pretty(&meta).unwrap();
-        let back: aithericon_file_metadata::FileMetadata = serde_json::from_str(&json).unwrap();
+        let back: fmeta::FileMetadata = serde_json::from_str(&json).unwrap();
 
         assert_eq!(meta.format, back.format);
         assert_eq!(meta.num_rows, back.num_rows);

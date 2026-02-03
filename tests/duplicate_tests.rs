@@ -1,6 +1,6 @@
 #[cfg(all(feature = "csv", feature = "checksum"))]
 mod duplicate_tests {
-    use aithericon_file_metadata::{
+    use fmeta::{
         extract_all, find_duplicates, ChecksumAlgorithm, DuplicateGroup, ExtractAllOptions,
     };
     use std::fs;

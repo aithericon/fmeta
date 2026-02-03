@@ -1,4 +1,4 @@
-# aithericon-file-metadata
+# fmeta
 
 Unified file metadata extraction for scientific, tabular, and media data formats. Extracts structural metadata (schemas, dimensions, format-specific details) without reading full file contents. Output types are optimized for PostgreSQL JSONB storage and querying.
 
@@ -6,11 +6,11 @@ Unified file metadata extraction for scientific, tabular, and media data formats
 
 ```toml
 [dependencies]
-aithericon-file-metadata = { version = "0.1", features = ["csv", "json", "parquet"] }
+fmeta = { version = "0.1", features = ["csv", "json", "parquet"] }
 ```
 
 ```rust
-use aithericon_file_metadata::extract_metadata;
+use fmeta::extract_metadata;
 
 let meta = extract_metadata(Path::new("data.parquet"))?;
 println!("format: {:?}", meta.format);
@@ -591,7 +591,7 @@ Variable names become `columns` (all `DataType::String`). Quoted values are unqu
 `compute_statistics` computes per-column statistics for tabular formats (CSV, JSON, Parquet, Excel):
 
 ```rust
-use aithericon_file_metadata::{extract_metadata, compute_statistics, StatisticsOptions};
+use fmeta::{extract_metadata, compute_statistics, StatisticsOptions};
 
 let mut meta = extract_metadata(Path::new("data.csv"))?;
 compute_statistics(Path::new("data.csv"), &mut meta, &StatisticsOptions::default())?;
@@ -607,7 +607,7 @@ for col in &meta.columns {
 Or use the convenience function:
 
 ```rust
-use aithericon_file_metadata::{extract_metadata_with_statistics, StatisticsOptions};
+use fmeta::{extract_metadata_with_statistics, StatisticsOptions};
 
 let meta = extract_metadata_with_statistics(
     Path::new("data.csv"),
@@ -635,7 +635,7 @@ Parquet aggregates statistics from row group metadata (null count, min/max) with
 With the `classify` feature, `classify_columns` scans string columns for sensitive data patterns:
 
 ```rust
-use aithericon_file_metadata::{extract_metadata, classify_columns, ClassificationOptions};
+use fmeta::{extract_metadata, classify_columns, ClassificationOptions};
 
 let mut meta = extract_metadata(Path::new("users.csv"))?;
 classify_columns(Path::new("users.csv"), &mut meta, &ClassificationOptions::default())?;
@@ -660,7 +660,7 @@ Each tag includes `confidence` (match ratio over sampled rows), `sample_count`, 
 `classify_semantic` infers domain tags from column name, data type, and statistics (min/max range) — no file I/O required:
 
 ```rust
-use aithericon_file_metadata::{
+use fmeta::{
     classify_semantic, compute_statistics, extract_metadata,
     ClassificationOptions, StatisticsOptions,
 };
@@ -698,7 +698,7 @@ pub struct ClassificationOptions {
 `find_duplicates` groups files by checksum to identify exact duplicates:
 
 ```rust
-use aithericon_file_metadata::{extract_all, find_duplicates, ExtractAllOptions, ChecksumAlgorithm};
+use fmeta::{extract_all, find_duplicates, ExtractAllOptions, ChecksumAlgorithm};
 
 let results = extract_all(
     Path::new("./data"),
@@ -738,7 +738,7 @@ WHERE a.path < b.path;
 `compute_quality` derives per-column quality metrics from pre-computed statistics. No file I/O — it reads existing `ColumnStatistics` on the metadata.
 
 ```rust
-use aithericon_file_metadata::{extract_metadata_with_quality, StatisticsOptions};
+use fmeta::{extract_metadata_with_quality, StatisticsOptions};
 
 let meta = extract_metadata_with_quality(Path::new("data.csv"), &StatisticsOptions::default())?;
 
@@ -763,7 +763,7 @@ The aggregate `completeness` on `DataQualityReport` is the mean across all score
 `extract_metadata_with_preview` extracts metadata and includes the first N rows for tabular formats (CSV, JSON, Parquet, Excel, Arrow):
 
 ```rust
-use aithericon_file_metadata::{extract_metadata_with_preview, PreviewOptions};
+use fmeta::{extract_metadata_with_preview, PreviewOptions};
 
 let meta = extract_metadata_with_preview(
     Path::new("data.csv"),
@@ -786,7 +786,7 @@ Non-tabular formats (images, audio, video, archives) return `preview: None`.
 `diff_schema` compares two `FileMetadata` values and reports structural changes:
 
 ```rust
-use aithericon_file_metadata::{diff_schema, extract_metadata};
+use fmeta::{diff_schema, extract_metadata};
 
 let old = extract_metadata(Path::new("data_v1.csv"))?;
 let new = extract_metadata(Path::new("data_v2.csv"))?;
@@ -811,7 +811,7 @@ Detected change types: `Added`, `Removed`, `TypeChanged`, `NullabilityChanged`.
 Compute SHA-256 or BLAKE3 file checksums (feature-gated):
 
 ```rust
-use aithericon_file_metadata::{compute_checksum, ChecksumAlgorithm};
+use fmeta::{compute_checksum, ChecksumAlgorithm};
 
 let info = compute_checksum(Path::new("data.csv"), ChecksumAlgorithm::Sha256)?;
 println!("{}: {}", info.algorithm, info.digest); // "sha256: a948904f..."
@@ -820,7 +820,7 @@ println!("{}: {}", info.algorithm, info.digest); // "sha256: a948904f..."
 Checksums are not auto-populated in `FileMetadata`. To include checksums in batch extraction:
 
 ```rust
-use aithericon_file_metadata::{extract_all, ExtractAllOptions, ChecksumAlgorithm};
+use fmeta::{extract_all, ExtractAllOptions, ChecksumAlgorithm};
 
 let results = extract_all(
     Path::new("./data"),
@@ -844,7 +844,7 @@ You can also call `detect_from_extension(path)` directly for extension-only dete
 `extract_all` recursively walks a directory and extracts metadata from every recognized file:
 
 ```rust
-use aithericon_file_metadata::{extract_all, ExtractAllOptions};
+use fmeta::{extract_all, ExtractAllOptions};
 
 let results = extract_all(
     Path::new("./data"),
@@ -872,7 +872,7 @@ for file_result in &results {
 `collect_paths` returns the list of files that `extract_all` would process, without extracting metadata. Useful for previewing or filtering before extraction:
 
 ```rust
-use aithericon_file_metadata::{collect_paths, ExtractAllOptions};
+use fmeta::{collect_paths, ExtractAllOptions};
 
 let paths = collect_paths(Path::new("./data"), &ExtractAllOptions::new().with_max_depth(2))?;
 println!("found {} files", paths.len());
@@ -883,7 +883,7 @@ println!("found {} files", paths.len());
 With the `rayon` feature, `extract_all_parallel` processes files concurrently:
 
 ```rust
-use aithericon_file_metadata::{extract_all_parallel, ExtractAllOptions};
+use fmeta::{extract_all_parallel, ExtractAllOptions};
 
 let results = extract_all_parallel(Path::new("./data"), &ExtractAllOptions::default())?;
 ```
@@ -895,7 +895,7 @@ Results are sorted by path for deterministic output regardless of processing ord
 `extract_metadata_from_reader` extracts metadata from any `Read + Seek` source (in-memory buffers, network streams, etc.) without requiring a file path:
 
 ```rust
-use aithericon_file_metadata::{extract_metadata_from_reader, FormatHint, FileFormat};
+use fmeta::{extract_metadata_from_reader, FormatHint, FileFormat};
 use std::io::Cursor;
 
 let data = b"id,name\n1,alice\n2,bob\n";
@@ -916,7 +916,7 @@ Supported formats: CSV, JSON, Arrow IPC, ZIP, Parquet. Image, audio, video, and 
 With the `tokio` feature, async wrappers offload blocking I/O to Tokio's blocking thread pool:
 
 ```rust
-use aithericon_file_metadata::{extract_metadata_async, extract_all_async, ExtractAllOptions};
+use fmeta::{extract_metadata_async, extract_all_async, ExtractAllOptions};
 
 let meta = extract_metadata_async(Path::new("data.csv")).await?;
 let results = extract_all_async(Path::new("./data"), ExtractAllOptions::default()).await?;
@@ -929,7 +929,7 @@ With both `tokio` and `rayon`, `extract_all_parallel_async` runs parallel extrac
 The `fmeta` binary provides command-line access to all extraction features. Build with the `cli` feature:
 
 ```bash
-cargo install aithericon-file-metadata --features cli
+cargo install fmeta --features cli
 ```
 
 ```bash

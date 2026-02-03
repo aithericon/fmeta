@@ -1,6 +1,5 @@
 //! File checksum computation with feature-gated algorithm support.
 
-use std::io::{BufReader, Read};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -23,6 +22,7 @@ pub struct ChecksumInfo {
     pub digest: String,
 }
 
+#[cfg(any(feature = "checksum-sha256", feature = "checksum-blake3"))]
 const BUF_SIZE: usize = 64 * 1024;
 
 /// Compute a checksum of the file at `path` using the specified algorithm.
@@ -46,6 +46,7 @@ pub fn compute_checksum(
 #[cfg(feature = "checksum-sha256")]
 fn compute_sha256(path: &Path) -> Result<ChecksumInfo, MetadataError> {
     use sha2::{Digest, Sha256};
+    use std::io::{BufReader, Read};
 
     let file = std::fs::File::open(path).map_err(|source| MetadataError::Io {
         path: path.to_path_buf(),
@@ -83,6 +84,8 @@ fn compute_sha256(path: &Path) -> Result<ChecksumInfo, MetadataError> {
 
 #[cfg(feature = "checksum-blake3")]
 fn compute_blake3(path: &Path) -> Result<ChecksumInfo, MetadataError> {
+    use std::io::{BufReader, Read};
+
     let file = std::fs::File::open(path).map_err(|source| MetadataError::Io {
         path: path.to_path_buf(),
         source,

@@ -1,6 +1,6 @@
 #[cfg(feature = "csv")]
 mod csv_statistics_tests {
-    use aithericon_file_metadata::{compute_statistics, extract_metadata, StatisticsOptions};
+    use fmeta::{compute_statistics, extract_metadata, StatisticsOptions};
 
     fn create_csv(content: &str) -> tempfile::NamedTempFile {
         let tmp = tempfile::NamedTempFile::with_suffix(".csv").unwrap();
@@ -83,7 +83,7 @@ mod csv_statistics_tests {
         compute_statistics(tmp.path(), &mut meta, &StatisticsOptions::new()).unwrap();
 
         let json = serde_json::to_string_pretty(&meta).unwrap();
-        let back: aithericon_file_metadata::FileMetadata = serde_json::from_str(&json).unwrap();
+        let back: fmeta::FileMetadata = serde_json::from_str(&json).unwrap();
 
         assert_eq!(meta.columns[0].statistics, back.columns[0].statistics);
     }
@@ -91,7 +91,7 @@ mod csv_statistics_tests {
     #[test]
     fn convenience_function() {
         let tmp = create_csv("x,y\n1,a\n2,b\n");
-        let meta = aithericon_file_metadata::extract_metadata_with_statistics(
+        let meta = fmeta::extract_metadata_with_statistics(
             tmp.path(),
             &StatisticsOptions::new(),
         )
@@ -104,7 +104,7 @@ mod csv_statistics_tests {
 
 #[cfg(feature = "parquet")]
 mod parquet_statistics_tests {
-    use aithericon_file_metadata::{compute_statistics, extract_metadata, StatisticsOptions};
+    use fmeta::{compute_statistics, extract_metadata, StatisticsOptions};
     use std::sync::Arc;
 
     #[test]
@@ -162,7 +162,7 @@ mod parquet_statistics_tests {
 
 #[cfg(feature = "json")]
 mod json_statistics_tests {
-    use aithericon_file_metadata::{compute_statistics, extract_metadata, StatisticsOptions};
+    use fmeta::{compute_statistics, extract_metadata, StatisticsOptions};
 
     #[test]
     fn json_statistics() {
@@ -189,7 +189,7 @@ mod json_statistics_tests {
 
 #[cfg(feature = "excel")]
 mod excel_statistics_tests {
-    use aithericon_file_metadata::{compute_statistics, extract_metadata, StatisticsOptions};
+    use fmeta::{compute_statistics, extract_metadata, StatisticsOptions};
 
     #[test]
     fn excel_statistics() {

@@ -1,5 +1,5 @@
 mod batch_tests {
-    use aithericon_file_metadata::{extract_all, ExtractAllOptions};
+    use fmeta::{extract_all, ExtractAllOptions};
 
     #[test]
     fn extracts_all_from_directory() {

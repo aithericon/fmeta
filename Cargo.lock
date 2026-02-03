@@ -32,43 +32,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "aithericon-file-metadata"
-version = "0.1.0"
-dependencies = [
- "arrow-array",
- "arrow-ipc",
- "arrow-schema",
- "blake3",
- "bytes",
- "calamine",
- "chrono",
- "clap",
- "csv",
- "imagesize",
- "kamadak-exif",
- "netcdf",
- "parquet",
- "pulldown-cmark",
- "quick-xml 0.37.5",
- "rayon",
- "regex",
- "rust_xlsxwriter",
- "scraper",
- "serde",
- "serde_json",
- "serde_yaml",
- "sha2",
- "symphonia",
- "tempfile",
- "thiserror 1.0.69",
- "tokio",
- "toml",
- "vtkio",
- "zarrs",
- "zip",
-]
-
-[[package]]
 name = "alloc-no-stdlib"
 version = "2.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -851,6 +814,43 @@ checksum = "b375d6465b98090a5f25b1c7703f3859783755aa9a80433b36e0379a3ec2f369"
 dependencies = [
  "crc32fast",
  "miniz_oxide",
+]
+
+[[package]]
+name = "fmeta"
+version = "0.1.0"
+dependencies = [
+ "arrow-array",
+ "arrow-ipc",
+ "arrow-schema",
+ "blake3",
+ "bytes",
+ "calamine",
+ "chrono",
+ "clap",
+ "csv",
+ "imagesize",
+ "kamadak-exif",
+ "netcdf",
+ "parquet",
+ "pulldown-cmark",
+ "quick-xml 0.37.5",
+ "rayon",
+ "regex",
+ "rust_xlsxwriter",
+ "scraper",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sha2",
+ "symphonia",
+ "tempfile",
+ "thiserror 1.0.69",
+ "tokio",
+ "toml",
+ "vtkio",
+ "zarrs",
+ "zip",
 ]
 
 [[package]]

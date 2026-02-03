@@ -1,6 +1,6 @@
 #[cfg(feature = "csv")]
 mod csv_preview_tests {
-    use aithericon_file_metadata::{extract_metadata_with_preview, PreviewOptions};
+    use fmeta::{extract_metadata_with_preview, PreviewOptions};
 
     #[test]
     fn csv_preview_columns_and_rows() {
@@ -68,7 +68,7 @@ mod csv_preview_tests {
 
         let meta = extract_metadata_with_preview(tmp.path(), &PreviewOptions::default()).unwrap();
         let json = serde_json::to_string_pretty(&meta).unwrap();
-        let back: aithericon_file_metadata::FileMetadata = serde_json::from_str(&json).unwrap();
+        let back: fmeta::FileMetadata = serde_json::from_str(&json).unwrap();
 
         assert_eq!(meta.preview, back.preview);
     }
@@ -88,7 +88,7 @@ mod csv_preview_tests {
 
 #[cfg(feature = "json")]
 mod json_preview_tests {
-    use aithericon_file_metadata::{extract_metadata_with_preview, PreviewOptions};
+    use fmeta::{extract_metadata_with_preview, PreviewOptions};
 
     #[test]
     fn json_array_preview() {
@@ -151,7 +151,7 @@ mod json_preview_tests {
 
 #[cfg(feature = "image")]
 mod non_tabular_preview_tests {
-    use aithericon_file_metadata::{extract_metadata_with_preview, PreviewOptions};
+    use fmeta::{extract_metadata_with_preview, PreviewOptions};
 
     #[test]
     fn image_has_no_preview() {
