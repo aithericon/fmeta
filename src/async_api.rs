@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::error::MetadataError;
+use crate::preview::PreviewOptions;
 use crate::types::FileMetadata;
 use crate::{ExtractAllOptions, FileResult};
 
@@ -19,6 +20,28 @@ pub async fn extract_metadata_async(path: &Path) -> Result<FileMetadata, Metadat
     let path: PathBuf = path.to_path_buf();
     tokio::task::spawn_blocking(move || {
         let mut meta = crate::extract_metadata(&path)?;
+        meta.checksum =
+            crate::compute_checksum(&path, crate::ChecksumAlgorithm::Sha256).ok();
+        Ok(meta)
+    })
+    .await
+    .map_err(|e| MetadataError::Io {
+        path: PathBuf::new(),
+        source: std::io::Error::other(e.to_string()),
+    })?
+}
+
+/// Async version of [`crate::extract_metadata_with_preview`].
+///
+/// Extracts format-specific metadata with a content preview (first N rows
+/// for tabular formats) and computes a SHA-256 checksum.
+pub async fn extract_metadata_with_preview_async(
+    path: &Path,
+    preview_options: PreviewOptions,
+) -> Result<FileMetadata, MetadataError> {
+    let path: PathBuf = path.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let mut meta = crate::extract_metadata_with_preview(&path, &preview_options)?;
         meta.checksum =
             crate::compute_checksum(&path, crate::ChecksumAlgorithm::Sha256).ok();
         Ok(meta)

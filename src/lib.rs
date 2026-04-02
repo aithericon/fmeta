@@ -120,7 +120,7 @@ pub use backends::txt::TxtExtractor;
 pub mod async_api;
 
 #[cfg(feature = "tokio")]
-pub use async_api::{extract_all_async, extract_metadata_async};
+pub use async_api::{extract_all_async, extract_metadata_async, extract_metadata_with_preview_async};
 
 #[cfg(all(feature = "tokio", feature = "rayon"))]
 pub use async_api::extract_all_parallel_async;
