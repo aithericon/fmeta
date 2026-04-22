@@ -1069,6 +1069,12 @@ src/
     env.rs             -- EnvExtractor (env feature, no deps)
 ```
 
+## Contributing
+
+Issues and pull requests are welcome. Please open an issue to discuss substantial changes before starting work.
+
 ## License
 
-MIT
+Licensed under the [Apache License, Version 2.0](LICENSE).
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this work shall be licensed as Apache-2.0, without any additional terms or conditions.
